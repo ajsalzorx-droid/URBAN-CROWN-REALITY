@@ -2,7 +2,7 @@
 
 ## Current local demo
 
-This starter is a dependency-free static frontend served by `server.mjs` using Node's built-in HTTP module. `index.html` holds semantic page structure, `styles.css` provides responsive design tokens and layouts, and `app.js` generates explicitly illustrative records and implements client-side search, filtering, sorting, browser-local saves, side-by-side comparison, an estimated move-in cost panel, and keyword matching. No API, account, storage service, or payment service is connected. Sample records are not market data.
+This starter is a dependency-free static frontend served by `server.mjs` using Node's built-in HTTP module. `index.html` holds the public site, and `/admin` serves `admin.html`. `app.js` generates illustrative property records and implements client-side discovery. Customer enquiry and viewing forms save to browser local storage; `admin.js` reads that same local data for a searchable/status-managed inbox. There is no API, account, shared storage service, or payment service connected. The admin screen is not authenticated or suitable for sensitive real customer data. Sample properties are not market data.
 
 ## Target production architecture
 

@@ -20,6 +20,7 @@ Open [http://localhost:3000](http://localhost:3000). Press `Ctrl+C` to stop. To 
 - Choose an area from the hero suggestions or the advanced filter; matching sample spaces update immediately and the selected area is reflected in the results heading and shareable URL.
 - Use the quick chips, filter panel, sorting, and “Show more” controls.
 - On mobile, open Filters for a touch-friendly bottom sheet with area selection and a clear/apply flow.
+- Submit a sample property enquiry or viewing request from a listing; it appears in `/admin`, where you can search, filter, update its status, and export the visible enquiries as CSV.
 - Open a card to view details and an illustrative move-in estimate.
 - Save sample homes (stored in this browser's local storage) and compare up to four.
 - Try smart search; it uses a small deterministic keyword matcher, not an AI provider.
@@ -27,6 +28,8 @@ Open [http://localhost:3000](http://localhost:3000). Press `Ctrl+C` to stop. To 
 - The budget is compared to the listing's displayed billing period. Weekly listings are visibly labelled weekly; monthly listings monthly. This demo does not provide configurable period conversion or a full charge schedule.
 
 Photos and fonts load from Google Fonts and Unsplash when internet access is available. The page remains usable when these assets cannot load.
+
+The admin panel is an unauthenticated local demonstration. It uses this browser's local storage, so enquiries are only visible to this browser profile and are not shared with another device or an operator.
 
 ## Configuration
 

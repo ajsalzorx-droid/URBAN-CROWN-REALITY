@@ -6,7 +6,8 @@ const types = {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-
 createServer(async (req,res) => {
   try {
     const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-    const path = normalize(join(root, pathname === '/' ? 'index.html' : pathname));
+    const target = pathname === '/' ? 'index.html' : (pathname === '/admin' || pathname === '/admin/' ? 'admin.html' : pathname);
+    const path = normalize(join(root, target));
     if (path !== root && !path.startsWith(root + sep)) throw new Error('bad path');
     const body = await readFile(path);
     res.writeHead(200, {'Content-Type': types[extname(path)] || 'application/octet-stream','Cache-Control':'no-store'}); res.end(body);

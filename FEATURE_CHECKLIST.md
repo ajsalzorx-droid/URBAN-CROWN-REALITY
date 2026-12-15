@@ -8,6 +8,9 @@ Legend: `[x]` implemented in local preview; `[~]` partial/demo only; `[ ]` not i
 - [x] Search sample Dubai listings by location, category, type and displayed asking-price amount
 - [x] Dubai area selector in advanced filters; area changes update matching spaces and URL immediately
 - [x] Mobile filter bottom sheet with touch-sized controls
+- [x] Local customer enquiry and viewing request form connected to `/admin` inbox
+- [x] Demo admin inbox with enquiry search, filters, status updates, CSV export and detail drawer
+- [x] Admin panel directly reachable at `/admin` and linked from desktop/mobile navigation
 - [x] Quick availability/amenity demo chips, sort, filter panel, URL query sync, progressive results
 - [x] Property detail dialog and illustrative move-in estimate
 - [x] Up to four sample listing comparison
@@ -19,6 +22,7 @@ Legend: `[x]` implemented in local preview; `[~]` partial/demo only; `[ ]` not i
 ## Accounts and operations
 
 - [ ] Registration, Auth.js, roles, server authorization and owner dashboard
+- [ ] Protected production admin, persistent server-side customer enquiry storage and team access
 - [ ] Listing wizard, document verification and admin moderation
 - [ ] Unit/room/bed inventory and transactional booking/viewings/applications
 - [ ] Live messaging, maintenance, requirement offers, corporate quotations

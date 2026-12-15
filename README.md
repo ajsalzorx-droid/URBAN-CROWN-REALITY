@@ -23,6 +23,7 @@ Open [http://localhost:3000](http://localhost:3000). Press `Ctrl+C` to stop. To 
 - Submit a sample property enquiry or viewing request from a listing; it appears in `/admin`, where you can search, filter, update its status, and export the visible enquiries as CSV.
 - Use the floating WhatsApp button or each room card's WhatsApp enquiry action to open a chat with the configured ROOMLY number; card links include the room name and sample ID.
 - Property cards and key sections reveal gently as you scroll; animations respect the device's reduced-motion preference.
+- The public marketplace uses the ROOMLY visual system in `ui-refresh.css`, with warmer neutrals, simpler controls, and consistent spacing at desktop and mobile widths.
 - Open a card to view details and an illustrative move-in estimate.
 - Save sample homes (stored in this browser's local storage) and compare up to four.
 - Try smart search; it uses a small deterministic keyword matcher, not an AI provider.

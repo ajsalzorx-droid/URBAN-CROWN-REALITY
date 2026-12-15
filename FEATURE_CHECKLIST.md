@@ -15,6 +15,7 @@ Legend: `[x]` implemented in local preview; `[~]` partial/demo only; `[ ]` not i
 - [x] Transparent floating WhatsApp contact icon with responsive positioning
 - [x] Property-card WhatsApp enquiry links with property-specific prefilled messages
 - [x] Smaller floating WhatsApp control and reduced-motion-aware scroll reveal
+- [x] Minimal visual refresh for the public marketplace with responsive spacing and calmer controls
 - [x] Quick availability/amenity demo chips, sort, filter panel, URL query sync, progressive results
 - [x] Property detail dialog and illustrative move-in estimate
 - [x] Up to four sample listing comparison

@@ -6,6 +6,8 @@ Legend: `[x]` implemented in local preview; `[~]` partial/demo only; `[ ]` not i
 
 - [x] Responsive ROOMLY landing page and mobile bottom navigation
 - [x] Search sample Dubai listings by location, category, type and displayed asking-price amount
+- [x] Dubai area selector in advanced filters; area changes update matching spaces and URL immediately
+- [x] Mobile filter bottom sheet with touch-sized controls
 - [x] Quick availability/amenity demo chips, sort, filter panel, URL query sync, progressive results
 - [x] Property detail dialog and illustrative move-in estimate
 - [x] Up to four sample listing comparison

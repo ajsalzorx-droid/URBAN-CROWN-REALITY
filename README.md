@@ -17,7 +17,9 @@ Open [http://localhost:3000](http://localhost:3000). Press `Ctrl+C` to stop. To 
 ## Try it
 
 - Search by Dubai area, accommodation preference, type, or maximum asking price.
+- Choose an area from the hero suggestions or the advanced filter; matching sample spaces update immediately and the selected area is reflected in the results heading and shareable URL.
 - Use the quick chips, filter panel, sorting, and “Show more” controls.
+- On mobile, open Filters for a touch-friendly bottom sheet with area selection and a clear/apply flow.
 - Open a card to view details and an illustrative move-in estimate.
 - Save sample homes (stored in this browser's local storage) and compare up to four.
 - Try smart search; it uses a small deterministic keyword matcher, not an AI provider.

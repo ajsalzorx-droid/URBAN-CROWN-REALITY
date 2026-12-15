@@ -22,6 +22,7 @@ Open [http://localhost:3000](http://localhost:3000). Press `Ctrl+C` to stop. To 
 - On mobile, open Filters for a touch-friendly bottom sheet with area selection and a clear/apply flow.
 - Submit a sample property enquiry or viewing request from a listing; it appears in `/admin`, where you can search, filter, update its status, and export the visible enquiries as CSV.
 - Use the floating WhatsApp button to open a chat with the configured ROOMLY number.
+- Property cards and key sections reveal gently as you scroll; animations respect the device's reduced-motion preference.
 - Open a card to view details and an illustrative move-in estimate.
 - Save sample homes (stored in this browser's local storage) and compare up to four.
 - Try smart search; it uses a small deterministic keyword matcher, not an AI provider.

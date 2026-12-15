@@ -12,6 +12,7 @@ Legend: `[x]` implemented in local preview; `[~]` partial/demo only; `[ ]` not i
 - [x] Demo admin inbox with enquiry search, filters, status updates, CSV export and detail drawer
 - [x] Admin panel directly reachable at `/admin` and linked from desktop/mobile navigation
 - [x] Mobile admin enquiry cards replace the wide desktop table on narrow screens
+- [x] Transparent floating WhatsApp contact icon with responsive positioning
 - [x] Quick availability/amenity demo chips, sort, filter panel, URL query sync, progressive results
 - [x] Property detail dialog and illustrative move-in estimate
 - [x] Up to four sample listing comparison

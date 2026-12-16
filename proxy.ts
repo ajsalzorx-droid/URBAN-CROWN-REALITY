@@ -2,14 +2,15 @@
 import { getToken } from 'next-auth/jwt';
 import { NextResponse, type NextRequest } from 'next/server';
 import { isAdminToken } from './lib/admins';
+import { ADMIN_COOKIE, sessionOpen } from './lib/sessions';
 import { photoAddress } from './lib/storage';
 
 const isDev = process.env.NODE_ENV === 'development';
 
-/** Checks the signature and expiry of the login token, then that the person is still an admin. */
+/** Checks the signature and expiry of the login token, that its session was not logged out, and that the person is still an admin. */
 async function verifyToken(req: NextRequest) {
-  const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
-  return isAdminToken(token);
+  const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET, cookieName: ADMIN_COOKIE });
+  return await sessionOpen(token) && await isAdminToken(token);
 }
 
 function contentSecurityPolicy(nonce: string) {

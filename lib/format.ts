@@ -14,6 +14,12 @@ export const imageSrc = (url: string, width: number) => url.replace('/image/uplo
 /** For CSS backgrounds that use var(--photo). */
 export const photoStyle = (url: string | undefined, width: number) => (url ? { '--photo': `url(${JSON.stringify(imageSrc(url, width))})` } as CSSProperties : undefined);
 
+/** The login page, and back to the property afterwards. */
+export const loginHref = (p: Pick<Listing, 'id' | 'title'>) => `/login?next=${encodeURIComponent(listingHref(p))}`;
+
+/** "Ready now" only counts while nobody has booked the space. */
+export const availability = (p: Pick<Listing, 'status' | 'ready'>) => (p.status !== 'Available' ? p.status : p.ready ? 'Ready now' : 'Coming soon');
+
 /** Address of a property's own page: the number finds it, the words are for people and search engines. */
 export function listingHref(p: Pick<Listing, 'id' | 'title'>) {
   const words = p.title.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f'’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -42,7 +48,7 @@ export function parseSmartSearch(input: string) {
   };
 }
 
-const csvColumns = ['id', 'createdAt', 'status', 'kind', 'name', 'email', 'phone', 'listingId', 'propertyTitle', 'area', 'message'] as const;
+const csvColumns = ['id', 'createdAt', 'status', 'kind', 'name', 'email', 'accountEmail', 'phone', 'listingId', 'propertyTitle', 'area', 'message'] as const;
 // A leading = + - @ tab or CR would run as a formula in Excel, so it gets a quote prefix.
 const csvCell = (v: unknown) => `"${String(v ?? '').replace(/^(?=[=+\-@\t\r])/, "'").replace(/"/g, '""')}"`;
 export const enquiriesCsv = (rows: Enquiry[]) =>

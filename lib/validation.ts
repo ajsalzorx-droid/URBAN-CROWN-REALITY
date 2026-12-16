@@ -1,6 +1,6 @@
 // Server-side validation. Everything a browser sends goes through one of these first.
 import { z } from 'zod';
-import { areas, categories, facilities, periods, quickFilters, sorts, statuses, types, WISHLIST_MAX } from './constants.ts';
+import { areas, categories, facilities, listingStatuses, periods, quickFilters, sorts, statuses, types, WISHLIST_MAX } from './constants.ts';
 import type { Search } from './search.ts';
 
 const text = (label: string, max: number) =>
@@ -38,16 +38,22 @@ export const listingFilterSchema = z.object({ q: tableQuery, page: tablePage, ar
 export type EnquiryFilter = z.infer<typeof enquiryFilterSchema>;
 export type ListingFilter = z.infer<typeof listingFilterSchema>;
 
+/** Where to go after login: only a property's own page, never an address from outside. */
+export const afterLogin = z.string().regex(/^\/spaces\/\d+[a-z0-9-]*$/).catch('/');
+
 export const enquirySchema = z.object({
   listingId: listingId.nullable(),
   kind: z.enum(['enquiry', 'viewing']),
   name: text('Name', 100),
-  email: z.email('Enter a valid email address').max(200).transform(v => v.toLowerCase()),
+  email: z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address').max(254)), // for the reply; the login is stored too
   phone: z.string().trim().regex(/^$|^\+?[\d\s()-]{6,25}$/, 'Enter a valid phone number'),
   message: text('Message', 2000),
 });
 
 export const statusSchema = z.object({ id: z.uuid(), status: z.enum(statuses) });
+
+export const enquiryId = z.uuid();
+export const listingStatusSchema = z.object({ id: listingId, status: z.enum(listingStatuses) });
 
 const amount = (label: string, min: number) =>
   z.coerce.number({ error: `${label} must be a number` }).int(`${label} must be a whole number`)
@@ -62,6 +68,7 @@ export const listingSchema = z.object({
   period: z.enum(periods, { error: 'Choose a payment period' }),
   deposit: amount('Deposit', 0),
   available: amount('Available spaces', 0),
+  status: z.enum(listingStatuses, { error: 'Choose a status' }),
   description: text('Description', 2000),
   facilities: z.array(z.enum(facilities)).max(facilities.length),
   imageUrl: z.string().max(500),
@@ -71,7 +78,7 @@ export type ListingInput = z.infer<typeof listingSchema>;
 
 export function listingFromForm(form: FormData) {
   return listingSchema.safeParse({
-    ...Object.fromEntries(['title', 'area', 'type', 'category', 'price', 'period', 'deposit', 'available', 'description'].map(k => [k, form.get(k) ?? ''])),
+    ...Object.fromEntries(['title', 'area', 'type', 'category', 'price', 'period', 'deposit', 'available', 'status', 'description'].map(k => [k, form.get(k) ?? ''])),
     imageUrl: form.get('imageUrl') ?? '',
     facilities: form.getAll('facilities'),
     ...Object.fromEntries(['bills', 'metro', 'ready', 'verified', 'featured'].map(k => [k, form.get(k) === 'on'])),

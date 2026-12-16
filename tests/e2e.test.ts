@@ -13,14 +13,19 @@ process.env.DATABASE_URL = DATABASE;
 const { adminListings, searchListings } = await import('../lib/listings.ts');
 const { cancelCode, checkCode, issueCode } = await import('../lib/admin-code.ts');
 const { checkAdminLogin } = await import('../lib/admin-login.ts');
-const { hashPassword } = await import('../lib/password.ts');
+const { adminHash, isAdminToken, saveAdmin } = await import('../lib/admins.ts');
 const { adminEnquiries } = await import('../lib/enquiries.ts');
 const { db } = await import('../lib/db.ts');
+const { startSession } = await import('../lib/sessions.ts');
+const { saveUser } = await import('../lib/users.ts');
 const { emptySearch } = await import('../lib/search.ts');
 
 const secret = process.env.NEXTAUTH_SECRET = 'test-secret-for-automated-tests-only';
-const cookie = async (email: string, { admin = email === 'admin@example.test', ...options }: { admin?: boolean; secret?: string; maxAge?: number } = {}) =>
-  `next-auth.session-token=${await encode({ token: { email, name: 'Test', admin }, secret, maxAge: 600, ...options })}`;
+/** A logged-in person: the cookie and, unless sid is given, its row in login_sessions. */
+async function cookie(email: string, { admin = email === 'admin@example.test', sid, ...options }: { admin?: boolean; sid?: string; secret?: string; maxAge?: number } = {}) {
+  const id = sid ?? await startSession(email, admin);
+  return `${admin ? 'roomly-admin' : 'next-auth'}.session-token=${await encode({ token: { email, name: 'Test', admin, sid: id }, secret, maxAge: 600, ...options })}`;
+}
 const get = (path: string, headers: Record<string, string> = {}) => fetch(BASE + path, { headers, redirect: 'manual' });
 
 let sql: postgres.Sql, actions: Map<string, string>, admin: string;
@@ -35,6 +40,8 @@ const upload = (body: BodyInit | Uint8Array, headers: Record<string, string>, na
   return fetch(`${BASE}/api/admin/images`, { method: 'POST', body: form, headers });
 };
 
+const seedAdmins = async () => { for (const name of ['admin', 'locked', 'codes', 'nomail']) await saveAdmin(`${name}@example.test`, 'test-admin-password'); };
+
 before(async () => {
   for (let i = 0; ; i++) {
     try { if ((await get('/')).ok) break; } catch { /* still starting */ }
@@ -44,6 +51,7 @@ before(async () => {
   sql = postgres(DATABASE);
   await sql`DELETE FROM enquiries`; // left over from an earlier run
   await sql`DELETE FROM admin_login_limits`; await sql`DELETE FROM admin_login_codes`;
+  await seedAdmins();
   admin = await cookie('admin@example.test');
   const manifest = JSON.parse(execFileSync('docker', ['compose', '-f', 'compose.test.yaml', 'exec', '-T', 'web', 'cat', '.next/server/server-reference-manifest.json'], { encoding: 'utf8', maxBuffer: 1e8 }));
   actions = new Map(Object.entries<{ exportedName: string }>(manifest.node).map(([id, a]) => [a.exportedName, id]));
@@ -57,17 +65,20 @@ describe('A01/A07 access control', () => {
   });
   test('valid admin token: allowed', async () => { for (const p of pages) assert.equal((await get(p, { cookie: admin })).status, 200); });
   test('non-admin, forged and expired tokens are refused', async () => {
-    for (const c of [await cookie('someone@example.test', { admin: true }), await cookie('admin@example.test', { secret: 'wrong' }), await cookie('admin@example.test', { maxAge: -3600 }), 'next-auth.session-token=junk'])
+    for (const c of [await cookie('someone@example.test', { admin: true }), await cookie('admin@example.test', { secret: 'wrong' }), await cookie('admin@example.test', { maxAge: -3600 }), 'roomly-admin.session-token=junk'])
       assert.equal((await get('/admin', { cookie: c })).status, 303);
   });
   test('admin server actions refuse callers without an admin login, from any URL', async () => {
     const [{ before }] = await sql`SELECT count(*)::int AS before FROM listings`;
+    const [{ id }] = await sql`INSERT INTO enquiries (property_title, area, kind, name, email, message) VALUES ('t', 'Deira', 'enquiry', 'n', 'keep@example.com', 'm') RETURNING id`;
     for (const c of ['', await cookie('someone@example.test')]) {
-      for (const [name, args] of [['removeListing', [1]], ['saveListing', [null, 'x']], ['updateEnquiryStatus', [crypto.randomUUID(), 'Closed']]] as const)
+      for (const [name, args] of [['removeListing', [1]], ['saveListing', [null, 'x']], ['updateListingStatus', [1, 'Booked']], ['removeEnquiry', [id]], ['updateEnquiryStatus', [id, 'Closed']]] as const)
         assert.doesNotMatch((await callAction(name, [...args], { cookie: c })).body, /"ok":true/, name);
     }
     const [{ now }] = await sql`SELECT count(*)::int AS now FROM listings`;
     assert.equal(now, before);
+    assert.equal((await sql`SELECT status FROM listings WHERE id = 1`)[0].status, 'Available');
+    assert.equal((await sql`DELETE FROM enquiries WHERE id = ${id} AND status = 'New'`).count, 1, 'still there and unchanged');
   });
   test('server actions refuse another site (CSRF)', async () => {
     const [{ id }] = await sql`INSERT INTO enquiries (property_title, area, kind, name, email, message) VALUES ('t', 'Deira', 'enquiry', 'n', 'csrf@example.com', 'm') RETURNING id`;
@@ -108,7 +119,7 @@ describe('A05 SQL injection', () => {
     assert.equal((await sql`SELECT count(*)::int AS n FROM listings`)[0].n, 60);
   });
   test('stored as plain text in an enquiry', async () => {
-    const r = await callAction('sendEnquiry', [{ listingId: 1, kind: 'viewing', name: attacks[1], email: 'sqli@example.com', phone: '', message: '<script>alert(1)</script>' }]);
+    const r = await callAction('sendEnquiry', [{ listingId: 1, kind: 'viewing', name: attacks[1], email: 'sqli@example.com', phone: '', message: '<script>alert(1)</script>' }], { cookie: await cookie('sqli@example.com') });
     assert.match(r.body, /"ok":true/);
     const [row] = await sql`SELECT name, status, property_title FROM enquiries WHERE email = 'sqli@example.com'`;
     assert.deepEqual([row.name, row.status, row.property_title], [attacks[1], 'New', 'Bright bed space in Deira']);
@@ -136,19 +147,66 @@ describe('search results', () => {
 });
 
 describe('enquiries', () => {
-  const send = (over: object) => callAction('sendEnquiry', [{ listingId: 2, kind: 'enquiry', name: 'A', email: 'a@example.com', phone: '', message: 'Hi', ...over }]);
-  test('backend validation answers with a clear message', async () => {
-    assert.match((await send({ email: 'nope' })).body, /Enter a valid email address/);
-    assert.match((await send({ listingId: 999999 })).body, /no longer listed/);
+  const send = (over: object, c: string) => callAction('sendEnquiry', [{ listingId: 2, kind: 'enquiry', name: 'A', email: 'a@example.com', phone: '', message: 'Hi', ...over }], c ? { cookie: c } : {});
+  test('only after login, and the account is stored even when another address is given for the reply', async () => {
+    for (const c of ['', await cookie('asker@example.com', { secret: 'wrong' })]) assert.match((await send({ email: 'asker@example.com' }, c)).body, /Log in to send an enquiry/);
+    const find = async () => (await sql`SELECT email, account_email FROM enquiries WHERE email IN ('asker@example.com', 'other@example.com')`).map(r => [r.email, r.account_email]);
+    assert.deepEqual(await find(), []);
+    assert.match((await send({ email: 'other@example.com', account_email: 'fake@example.com', accountEmail: 'fake@example.com' }, await cookie('Asker@example.com'))).body, /"ok":true/);
+    assert.deepEqual(await find(), [['other@example.com', 'asker@example.com']]);
+    assert.match((await send({ email: 'not-an-email' }, await cookie('asker@example.com'))).body, /Enter a valid email address/);
   });
-  test('sixth message in an hour from one email is refused, also in parallel', async () => {
-    const results = await Promise.all(Array.from({ length: 8 }, () => send({ email: 'spam@example.com' })));
+  test('without a login the WhatsApp enquiry button leads to the login page, and back', async () => {
+    const button = async (c: string) => (await (await get('/spaces/1-bright-bed-space-in-deira', c ? { cookie: c } : {})).text()).match(/<a [^>]*>WhatsApp enquiry<\/a>/)![0];
+    assert.match(await button(''), /href="\/login\?next=%2Fspaces%2F1-bright-bed-space-in-deira"/);
+    assert.match(await button(await cookie('asker@example.com')), /href="https:\/\/wa\.me\//);
+    assert.match(await (await get('/login?next=%2Fspaces%2F1-bright-bed-space-in-deira')).text(), /Log in to send your enquiry/);
+    assert.doesNotMatch(await (await get('/login?next=https://evil.example')).text(), /Log in to send your enquiry/);
+  });
+  test('a customer sees the status of their own enquiries, and of nobody else', async () => {
+    const page = async (who: string) => (await (await get('/login', { cookie: await cookie(who) })).text()).replaceAll('<!-- -->', '');
+    const c = await cookie('watcher@example.com');
+    assert.match((await send({ email: 'stranger@example.com', name: 'Watcher' }, c)).body, /"ok":true/);
+    assert.match(await page('watcher@example.com'), /class="my-status new">New</);
+    await sql`UPDATE enquiries SET status = 'Viewing arranged' WHERE account_email = 'watcher@example.com'`;
+    assert.match(await page('Watcher@example.com'), /class="my-status viewing-arranged">Viewing arranged</);
+    // Giving someone's address for the reply does not put the enquiry in that person's account.
+    assert.match(await page('stranger@example.com'), /You have not sent an enquiry yet/);
+    assert.doesNotMatch(await (await get('/login')).text(), /Your enquiries/);
+  });
+  test('backend validation answers with a clear message', async () => {
+    const c = await cookie('a@example.com');
+    assert.match((await send({ phone: 'abc' }, c)).body, /Enter a valid phone number/);
+    assert.match((await send({ listingId: 999999 }, c)).body, /no longer listed/);
+  });
+  test('sixth message in an hour from one account is refused, also in parallel', async () => {
+    const c = await cookie('spam@example.com'), results = await Promise.all(Array.from({ length: 8 }, (_, i) => send({ email: `spam${i}@example.com` }, c)));
     assert.equal(results.filter(r => r.body.includes('"ok":true')).length, 5);
   });
   test('admin can change the status', async () => {
     const [{ id }] = await sql`SELECT id FROM enquiries LIMIT 1`;
     assert.match((await callAction('updateEnquiryStatus', [id, 'Closed'], { cookie: admin })).body, /"ok":true/);
     assert.equal((await sql`SELECT status FROM enquiries WHERE id = ${id}`)[0].status, 'Closed');
+  });
+  test('admin can cancel an enquiry and delete it', async () => {
+    const [{ id }] = await sql`INSERT INTO enquiries (property_title, area, kind, name, email, message) VALUES ('t', 'Deira', 'enquiry', 'n', 'cancel@example.com', 'm') RETURNING id`;
+    assert.match((await callAction('updateEnquiryStatus', [id, 'Cancelled'], { cookie: admin })).body, /"ok":true/);
+    assert.equal((await sql`SELECT status FROM enquiries WHERE id = ${id}`)[0].status, 'Cancelled');
+    for (const bad of ["' OR 1=1 --", null, { $gt: '' }]) assert.doesNotMatch((await callAction('removeEnquiry', [bad], { cookie: admin })).body, /"ok":true/);
+    const count = async () => (await sql`SELECT count(*)::int AS n FROM enquiries`)[0].n, was = await count();
+    assert.match((await callAction('removeEnquiry', [id], { cookie: admin })).body, /"ok":true/);
+    assert.equal(await count(), was - 1);
+    assert.match((await callAction('removeEnquiry', [id], { cookie: admin })).body, /no longer exists/);
+  });
+  test('admin can mark a property as booked, and visitors see it', async () => {
+    const ready = async () => (await searchListings({ ...emptySearch, quick: 'ready' }, 0, 100)).items.some(p => p.id === 2);
+    assert.equal(await ready(), true);
+    assert.match((await callAction('updateListingStatus', [2, 'Booked'], { cookie: admin })).body, /"ok":true/);
+    assert.equal(await ready(), false, 'a booked space is not ready to move into');
+    assert.match(await (await get('/spaces')).text(), /card-badge taken">BOOKED/);
+    for (const bad of ['Hacked', '', null]) assert.doesNotMatch((await callAction('updateListingStatus', [2, bad], { cookie: admin })).body, /"ok":true/);
+    assert.match((await callAction('updateListingStatus', [2, 'Available'], { cookie: admin })).body, /"ok":true/);
+    assert.equal(await ready(), true);
   });
 });
 
@@ -201,6 +259,12 @@ describe('admin pagination', () => {
     assert.deepEqual((await listings({ q: '#60' })).items.map(p => p.id), [60]);
     assert.ok((await enquiries({ status: 'Closed' })).items.every(x => x.status === 'Closed'));
   });
+  test('the enquiry search looks at the property name only', async () => {
+    await sql`INSERT INTO enquiries (property_title, area, kind, name, email, phone, message) VALUES ('Walrus studio', 'Qarea', 'viewing', 'Qperson', 'qmail@example.com', '+971500009999', 'qmessage')`;
+    for (const q of ['wa', 'WALRUS st']) assert.deepEqual((await enquiries({ q })).items.map(x => x.name), ['Qperson'], q);
+    for (const q of ['Qperson', 'qmail', '9999', 'Qarea', 'qmessage', 'alrus', 'studio']) assert.equal((await enquiries({ q })).total, 0, q);
+    await sql`DELETE FROM enquiries WHERE name = 'Qperson'`;
+  });
   test('the pages are links, and an impossible page number opens the last page', async () => {
     const html = await (await get('/admin/listings?page=2', { cookie: admin })).text();
     assert.match(html, /href="\/admin\/listings\?page=3"/);
@@ -223,8 +287,9 @@ describe('database migrations', () => {
     const before = await sql`SELECT count(*)::int AS n FROM listings`;
     await sql`CREATE TABLE migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`;
     await sql`INSERT INTO migrations (name) SELECT migration_name || '.sql' FROM _prisma_migrations WHERE migration_name < '007'`;
-    await sql`DROP TABLE _prisma_migrations, site_photos`; // the old script never made site_photos
+    await sql`DROP TABLE _prisma_migrations, site_photos, admins, login_sessions, users`; // the old script never made the last four
     for (let i = 0; i < 2; i++) { const { status, stdout, stderr } = run('scripts/migrate.mjs'); assert.equal(status, 0, stdout + stderr); } // again: nothing to do
+    await seedAdmins(); admin = await cookie('admin@example.test');
     assert.deepEqual(await sql`SELECT count(*)::int AS n FROM listings`, before);
     const [{ old, n }] = await sql`SELECT to_regclass('public.migrations') AS old, (SELECT count(*)::int FROM _prisma_migrations WHERE finished_at IS NOT NULL) AS n`;
     assert.equal(old, null); assert.equal(n, readdirSync('prisma/migrations').filter(f => /^\d/.test(f)).length);
@@ -246,16 +311,14 @@ describe('admin search API, cache and change events', () => {
     assert.deepEqual(jlt.table, JSON.parse(JSON.stringify(await adminListings({ q: 'room', area: 'JLT', page: 1 }))));
     assert.equal((await api(`q=${encodeURIComponent("' OR 1=1 --")}`)).table.total, 0);
   });
-  test('finds names by the first letters of their words, half typed and in any order', async () => {
+  test('finds names that begin with the typed letters', async () => {
     await sql`DELETE FROM listings WHERE title LIKE 'Zebra%' OR title = 'Quiet zebra-house'`;
     await sql`INSERT INTO listings (title, area, type, category, price, period, description) SELECT t, 'JLT', 'Studio Apartment', 'Single', 1000, 'Monthly', 'x' FROM unnest(ARRAY['Zebra garden room', 'Quiet zebra-house', 'Zebra 100% cosy']) AS t`;
     const names = async (q: string) => (await api(`q=${encodeURIComponent(q)}`)).table.items.map(x => x.title);
-    assert.deepEqual((await names('ze')).sort(), ['Quiet zebra-house', 'Zebra 100% cosy', 'Zebra garden room']);
-    assert.equal((await names('ZEB')).at(-1), 'Quiet zebra-house', 'names that start with it come first');
-    for (const q of ['gar zeb', 'zebra gard']) assert.deepEqual(await names(q), ['Zebra garden room'], q);
-    assert.deepEqual(await names('zebra-ho'), ['Quiet zebra-house']);
-    assert.deepEqual(await names('100%'), ['Zebra 100% cosy']);
-    for (const q of ['ebra', 'zebra studio', 'ze%a', 'z_bra', '--', '%%']) assert.deepEqual(await names(q), [], q);
+    assert.deepEqual((await names('ze')).sort(), ['Zebra 100% cosy', 'Zebra garden room']);
+    for (const q of ['ZEBRA G', 'zebra gard']) assert.deepEqual(await names(q), ['Zebra garden room'], q);
+    assert.deepEqual(await names('zebra 100%'), ['Zebra 100% cosy']);
+    for (const q of ['ebra', 'garden', 'gar zeb', 'zebra-ho', 'ze%a', 'z_bra', '--', '%%']) assert.deepEqual(await names(q), [], q);
     await sql`DELETE FROM listings WHERE title LIKE 'Zebra%' OR title = 'Quiet zebra-house'`;
   });
   test('an answer is kept until the data changes, also for changes made directly in the database', async () => {
@@ -315,7 +378,7 @@ describe('OWASP attacks on the admin panel', () => {
   });
   test('A01 mass assignment: a visitor cannot set status, id or property title', async () => {
     const id = crypto.randomUUID();
-    await callAction('sendEnquiry', [{ listingId: 3, kind: 'enquiry', name: 'M', email: 'mass@example.com', phone: '', message: 'x', status: 'Closed', id, propertyTitle: 'HACKED', created_at: '2000-01-01' }]);
+    await callAction('sendEnquiry', [{ listingId: 3, kind: 'enquiry', name: 'M', email: 'mass@example.com', phone: '', message: 'x', status: 'Closed', id, propertyTitle: 'HACKED', created_at: '2000-01-01' }], { cookie: await cookie('mass@example.com') });
     const [row] = await sql`SELECT id, status, property_title, created_at > now() - interval '1 minute' AS recent FROM enquiries WHERE email = 'mass@example.com'`;
     assert.ok(row.id !== id && row.status === 'New' && row.property_title !== 'HACKED' && row.recent);
   });
@@ -342,7 +405,7 @@ describe('OWASP attacks on the admin panel', () => {
   test('A07 an unsigned "alg: none" token is refused', async () => {
     const part = (v: object) => Buffer.from(JSON.stringify(v)).toString('base64url');
     const token = `${part({ alg: 'none', typ: 'JWT' })}.${part({ email: 'admin@example.test', exp: 4102444800 })}.`;
-    assert.equal((await get('/admin', { cookie: `next-auth.session-token=${token}` })).status, 303);
+    assert.equal((await get('/admin', { cookie: `roomly-admin.session-token=${token}` })).status, 303);
   });
   test('A07 login cookies are hidden from JavaScript and other sites', async () => {
     for (const c of (await get('/api/auth/csrf')).headers.getSetCookie()) assert.match(c, /HttpOnly.*SameSite=Lax|SameSite=Lax.*HttpOnly/i);
@@ -462,12 +525,10 @@ describe('customer login', () => {
 
 describe('admin login limits in the database', () => {
   test('needs a listed email and the right password, and blocks after 5 wrong tries', async () => {
-    const old = [process.env.ADMIN_EMAILS, process.env.ADMIN_PASSWORD_HASH];
     try {
-      process.env.ADMIN_EMAILS = 'a@x.test,b@x.test'; delete process.env.ADMIN_PASSWORD_HASH;
+      await saveAdmin(' A@x.test', 'right'); await saveAdmin('b@x.test', 'other');
       assert.equal(await checkAdminLogin('a@x.test', ''), null);
-      assert.equal(await checkAdminLogin('a@x.test', 'undefined'), null, 'no password set means nobody gets in');
-      process.env.ADMIN_PASSWORD_HASH = await hashPassword('right');
+      assert.equal(await checkAdminLogin('a@x.test', 'other'), null, 'everyone has their own password');
       assert.equal(await checkAdminLogin(' A@x.test ', 'right'), 'a@x.test');
       assert.equal(await checkAdminLogin('c@x.test', 'right'), null);
       for (const bad of [{}, ['right'], null, 'x'.repeat(201)]) assert.equal(await checkAdminLogin('a@x.test', bad), null);
@@ -475,9 +536,39 @@ describe('admin login limits in the database', () => {
       const tries = await Promise.allSettled(Array.from({ length: 8 }, () => checkAdminLogin('a@x.test', 'wrong', now)));
       assert.equal(tries.filter(t => t.status === 'rejected').length, 3, 'parallel guesses are counted too');
       await assert.rejects(checkAdminLogin('a@x.test', 'right', now), /TooManyAttempts/);
-      assert.equal(await checkAdminLogin('b@x.test', 'right', now), 'b@x.test', 'other admins are not blocked');
+      assert.equal(await checkAdminLogin('b@x.test', 'other', now), 'b@x.test', 'other admins are not blocked');
       assert.equal(await checkAdminLogin('a@x.test', 'right', now + 16 * 60 * 1000), 'a@x.test');
-    } finally { for (const [i, key] of ['ADMIN_EMAILS', 'ADMIN_PASSWORD_HASH'].entries()) { if (old[i] === undefined) delete process.env[key]; else process.env[key] = old[i]; } }
+    } finally { await sql`DELETE FROM admins WHERE email LIKE '%@x.test'`; }
+  });
+  test('the database holds a salted hash, never the password, and refuses anything else', async () => {
+    try {
+      await saveAdmin('h1@x.test', 'same password'); await saveAdmin('h2@x.test', 'same password');
+      const [a, b] = [await adminHash('h1@x.test'), await adminHash('H2@x.test')];
+      assert.match(a!, /^[0-9a-f]{32}:[0-9a-f]{64}$/); assert.notEqual(a, b);
+      await assert.rejects(async () => { await sql`INSERT INTO admins (email, password_hash) VALUES ('h3@x.test', 'plain password')`; }, /check constraint/);
+      await saveAdmin('h1@x.test', 'changed');
+      assert.equal(await checkAdminLogin('h1@x.test', 'same password'), null); assert.equal(await checkAdminLogin('h1@x.test', 'changed'), 'h1@x.test');
+    } finally { await sql`DELETE FROM admins WHERE email LIKE '%@x.test'`; }
+  });
+  test('only a password login of a listed admin counts, and a removed admin is out at once', async () => {
+    try {
+      await saveAdmin('gone@x.test', 'right');
+      const c = await cookie('gone@x.test', { admin: true });
+      assert.equal(await isAdminToken({ admin: true, email: 'gone@x.test' }), true); assert.equal((await get('/admin', { cookie: c })).status, 200);
+      for (const t of [null, {}, { email: 'gone@x.test' }, { admin: 'true', email: 'gone@x.test' }, { admin: true, email: 'xgone@x.test' }, { admin: true, email: '%' }]) assert.equal(await isAdminToken(t), false);
+      await sql`DELETE FROM admins WHERE email = 'gone@x.test'`;
+      assert.equal((await get('/admin', { cookie: c })).status, 303); assert.equal((await get('/api/admin/table/listings', { cookie: c })).status, 401);
+    } finally { await sql`DELETE FROM admins WHERE email LIKE '%@x.test'`; }
+  });
+  test('c.js registers the admin from the environment', async () => {
+    const env = { ...process.env, ADMIN_EMAIL: 'Reg@x.test', ADMIN_PASSWORD: 'from-env-1', DATABASE_URL: DATABASE };
+    const run = (more = {}) => spawnSync(process.execPath, ['c.js', 'live'], { env: { ...env, ...more }, encoding: 'utf8' });
+    try {
+      const { status, stdout, stderr } = run();
+      assert.equal(status, 0, stderr); assert.doesNotMatch(stdout + stderr, /from-env-1/);
+      assert.equal(await checkAdminLogin('reg@x.test', 'from-env-1'), 'reg@x.test');
+      assert.equal(run({ ADMIN_PASSWORD: 'abc' }).status, 1); assert.equal(run({ ADMIN_EMAIL: 'nobody' }).status, 1);
+    } finally { await sql`DELETE FROM admins WHERE email LIKE '%@x.test'`; }
   });
   const other = (code: string) => (code === '000000' ? '111111' : '000000');
   test('works once, with spaces, and only for its own address', async () => {
@@ -517,12 +608,64 @@ describe('admin login limits in the database', () => {
   });
 });
 
+describe('login sessions in the database', () => {
+  const open = (email: string) => sql`SELECT id FROM login_sessions WHERE email = ${email}`;
+  const page = async (c: string) => (await (await get('/', { cookie: c })).text()).includes('signed in as Test');
+  async function logout(c: string, api = '/api/auth') {
+    const first = await get(`${api}/csrf`, { cookie: c }), { csrfToken } = await first.json();
+    return fetch(`${BASE}${api}/signout`, { method: 'POST', redirect: 'manual', body: JSON.stringify({ csrfToken, json: 'true' }),
+      headers: { 'Content-Type': 'application/json', cookie: [c, ...first.headers.getSetCookie().map(x => x.split(';')[0])].join('; ') } });
+  }
+  test('logging out deletes the row, and a copy of the old cookie no longer works', async () => {
+    const one = await cookie('Leaver@example.test'), two = await cookie('leaver@example.test');
+    assert.equal((await open('leaver@example.test')).length, 2);
+    assert.ok(await page(one));
+    assert.equal((await logout(one)).status, 200);
+    assert.equal((await open('leaver@example.test')).length, 1);
+    assert.equal(await page(one), false); assert.ok(await page(two), 'another device stays logged in');
+  });
+  test('the same for an admin, on every way in', async () => {
+    const c = await cookie('admin@example.test');
+    assert.equal((await get('/admin', { cookie: c })).status, 200);
+    await logout(c, '/api/auth-admin');
+    assert.equal((await get('/admin', { cookie: c })).status, 303);
+    assert.equal((await upload('x', { cookie: c })).status, 401);
+    assert.equal((await get('/api/admin/table/listings', { cookie: c })).status, 401);
+    assert.doesNotMatch((await callAction('removeListing', [1], { cookie: c })).body, /"ok":true/);
+  });
+  test('an admin login and a customer login are separate, and can be open together', async () => {
+    const a = await cookie('admin@example.test'), both = `${a}; ${await cookie('shopper@example.test')}`;
+    assert.equal(await page(a), false, 'an admin is not a customer on the website');
+    assert.match((await callAction('saveSpace', [1, true], { cookie: a })).body, /session has ended/);
+    assert.match((await callAction('sendEnquiry', [{}], { cookie: a })).body, /Log in to send an enquiry/);
+    assert.ok(await page(both)); assert.equal((await get('/admin', { cookie: both })).status, 200);
+    // The value of one cookie under the name of the other is refused.
+    const value = a.slice(a.indexOf('=') + 1), customer = (await cookie('admin@example.test', { admin: false })).split('=').slice(1).join('=');
+    assert.equal(await page(`next-auth.session-token=${value}`), false);
+    assert.equal((await get('/admin', { cookie: `roomly-admin.session-token=${customer}` })).status, 303);
+    await logout(both); // the customer leaves, the admin stays
+    assert.equal(await page(both), false); assert.equal((await get('/admin', { cookie: both })).status, 200);
+  });
+  test('customers are kept in users, once for each address', async () => {
+    await saveUser('Shopper@example.test', 'Old name'); await saveUser('shopper@example.test', "O'Neil; DROP TABLE users");
+    assert.deepEqual([...await sql`SELECT email, name FROM users WHERE email = 'shopper@example.test'`], [{ email: 'shopper@example.test', name: "O'Neil; DROP TABLE users" }]);
+    assert.equal((await sql`SELECT 1 FROM users WHERE email = 'admin@example.test'`).length, 0);
+  });
+  test('a cookie without a row, with another person\'s row, or with an expired row is refused', async () => {
+    const customer = await startSession('someone@example.test', false), old = await startSession('admin@example.test', true);
+    await sql`UPDATE login_sessions SET expires_at = now() - interval '1 second' WHERE id = ${old}`;
+    for (const sid of ['', "' OR 1=1 --", crypto.randomUUID(), customer, old]) assert.equal((await get('/admin', { cookie: await cookie('admin@example.test', { sid }) })).status, 303, sid);
+    await startSession('next@example.test', false);
+    assert.equal((await sql`SELECT 1 FROM login_sessions WHERE id = ${old}`).length, 0, 'expired rows are cleaned up at the next login');
+  });
+});
+
 describe('A07 admin password login', () => {
   // Signs in the way the form does: CSRF token first, then the password.
   async function login(email: unknown, password: unknown, extra: Record<string, string> = {}) {
-    const first = await get('/api/auth/csrf');
+    const first = await get('/api/auth-admin/csrf');
     const { csrfToken } = await first.json();
-    const r = await fetch(`${BASE}/api/auth/callback/admin`, { method: 'POST', redirect: 'manual',
+    const r = await fetch(`${BASE}/api/auth-admin/callback/admin`, { method: 'POST', redirect: 'manual',
       headers: { 'Content-Type': 'application/json', cookie: first.headers.getSetCookie().map(c => c.split(';')[0]).join('; ') },
       body: JSON.stringify({ csrfToken, email, password, json: 'true', ...extra }) });
     return { status: r.status, body: await r.text(), session: r.headers.getSetCookie().find(c => c.includes('session-token=') && !c.includes('session-token=;')) };
@@ -541,7 +684,11 @@ describe('A07 admin password login', () => {
     assert.match(code, /^\d{6}$/); assert.ok(!first.body.includes(code));
     assert.equal((await login('admin@example.test', 'wrong', { code })).session, undefined, 'a code without the password is useless');
     assert.match((await login('codes@example.test', PASSWORD, { code })).body, /CodeExpired/, 'a code of another admin is useless');
+    await sql`DELETE FROM login_sessions WHERE email = 'admin@example.test'`;
     const { session } = await login('admin@example.test', PASSWORD, { code });
+    const stored = await sql`SELECT admin, expires_at > now() + interval '7 hours' AS long FROM login_sessions WHERE email = 'admin@example.test'`;
+    assert.deepEqual([...stored], [{ admin: true, long: true }], 'the login is stored once');
+    admin = await cookie('admin@example.test');
     assert.match((await login('admin@example.test', PASSWORD, { code })).body, /CodeExpired/);
     assert.match(session!, /HttpOnly/i); assert.match(session!, /SameSite=Lax/i);
     assert.equal((await get('/admin', { cookie: session!.split(';')[0] })).status, 200);
@@ -664,13 +811,17 @@ describe('wishlist in the database', () => {
   });
   test('an item added by an admin is stored, shown to visitors, and leaves wishlists when deleted', async () => {
     const form = new FormData();
-    for (const [k, v] of Object.entries({ title: 'Added by the admin test', area: 'Deira', type: 'Studio Apartment', category: 'Family', price: '2500', period: 'Monthly', deposit: '0', available: '1', description: 'A studio that the automated test adds.', facilities: 'Wi-Fi', ready: 'on', imageUrl: '' })) form.append(`_1_${k}`, v);
+    for (const [k, v] of Object.entries({ title: 'Added by the admin test', area: 'Deira', type: 'Studio Apartment', category: 'Family', price: '2500', period: 'Monthly', deposit: '0', available: '1', status: 'Available', description: 'A studio that the automated test adds.', facilities: 'Wi-Fi', ready: 'on', imageUrl: '' })) form.append(`_1_${k}`, v);
     form.append('0', '[null,"$K1"]');
     const r = await fetch(`${BASE}/`, { method: 'POST', body: form, headers: { 'Next-Action': actions.get('saveListing')!, Accept: 'text/x-component', cookie: admin } });
     assert.match(await r.text(), /"ok":true/);
     const [row] = await sql`SELECT id, price, created_by, sample FROM listings WHERE title = 'Added by the admin test'`;
     assert.deepEqual([row.price, row.created_by, row.sample], [2500, 'admin@example.test', false]);
     assert.match(await (await get('/spaces')).text(), /Added by the admin test/);
+    form.set('_1_price', '2600'); form.set('_1_status', 'Booked'); form.set('0', `[${row.id},"$K1"]`);
+    const edit = await fetch(`${BASE}/`, { method: 'POST', body: form, headers: { 'Next-Action': actions.get('saveListing')!, Accept: 'text/x-component', cookie: admin } });
+    assert.match(await edit.text(), /"ok":true/);
+    assert.deepEqual([...await sql`SELECT price, status FROM listings WHERE id = ${row.id}`], [{ price: 2600, status: 'Booked' }]);
     await callAction('saveSpace', [row.id, true], { cookie: ann });
     assert.ok((await rows('ann@example.test')).includes(row.id));
     assert.match((await callAction('removeListing', [row.id], { cookie: admin })).body, /"ok":true/);
@@ -701,22 +852,22 @@ describe('WhatsApp enquiries in the admin dashboard', () => {
     assert.match(page, /wendy@example\.test/); assert.match(page, /WhatsApp enquiry/);
     assert.doesNotMatch(await (await get('/admin?kind=viewing', { cookie: admin })).text(), /wendy@example\.test/);
   });
-  test('a visitor without a login is stored without details; what the browser claims is ignored', async () => {
+  test('nothing is stored without a login, whatever the browser claims', async () => {
+    const was = (await rows()).length;
     await callAction('noteWhatsapp', [4, { name: 'Fake', email: 'wendy@example.test' }]);
-    assert.deepEqual((await rows()).at(-1), { name: 'WhatsApp visitor', email: '', title: 'Sunny partition room in Business Bay', status: 'New' });
-    assert.match(await (await get('/admin?kind=whatsapp', { cookie: admin })).text(), /Not logged in/);
+    assert.equal((await rows()).length, was);
   });
   test('bad values and other websites store nothing, and floods are limited', async () => {
-    const was = (await rows()).length;
-    for (const id of ["1'; DROP TABLE enquiries; --", -1, 999999, null, { $gt: 0 }]) await callAction('noteWhatsapp', [id]);
-    await callAction('noteWhatsapp', [5], { origin: 'https://evil.example' });
+    const was = (await rows()).length, c = await cookie('flood@example.test');
+    for (const id of ["1'; DROP TABLE enquiries; --", -1, 999999, null, { $gt: 0 }]) await callAction('noteWhatsapp', [id], { cookie: c });
+    await callAction('noteWhatsapp', [5], { cookie: c, origin: 'https://evil.example' });
     assert.equal((await rows()).length, was);
-    for (let i = 0; i < 7; i++) await Promise.all(Array.from({ length: 10 }, () => callAction('noteWhatsapp', [6])));
-    assert.equal((await rows()).filter(r => r.email === '').length, 60);
+    await Promise.all(Array.from({ length: 30 }, (_, i) => callAction('noteWhatsapp', [i + 1], { cookie: c })));
+    assert.equal((await rows()).filter(r => r.email === 'flood@example.test').length, 20);
   });
   test('taps do not use up the messages a customer may send with the form', async () => {
     const c = await cookie('both@example.test');
     for (const id of [1, 2, 3, 4, 5, 6]) await callAction('noteWhatsapp', [id], { cookie: c });
-    assert.match((await callAction('sendEnquiry', [{ listingId: 1, kind: 'enquiry', name: 'B', email: 'both@example.test', phone: '', message: 'Hi' }])).body, /"ok":true/);
+    assert.match((await callAction('sendEnquiry', [{ listingId: 1, kind: 'enquiry', name: 'B', email: 'both@example.test', phone: '', message: 'Hi' }], { cookie: c })).body, /"ok":true/);
   });
 });

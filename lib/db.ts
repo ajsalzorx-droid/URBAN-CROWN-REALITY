@@ -2,7 +2,7 @@ import postgres from 'postgres';
 
 // Every value in sql`... ${value}` is sent as a bound parameter, never joined into the
 // query text. Do not use sql.unsafe() with anything that came from a request.
-const globalForDb = globalThis as unknown as { sql?: postgres.Sql };
+const globalForDb = globalThis as unknown as { sql?: postgres.Sql; sqlAddress?: string };
 
 /** For ILIKE. "%" and "_" typed by a person are matched literally. */
 export const like = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
@@ -22,9 +22,16 @@ export function connectionOptions(address: string, serverless = Boolean(process.
 }
 
 export function db() {
-  if (!globalForDb.sql) {
-    if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set');
-    globalForDb.sql = postgres(process.env.DATABASE_URL, { max: 10, ...connectionOptions(process.env.DATABASE_URL) });
+  const address = process.env.DATABASE_URL;
+  if (!address) throw new Error('DATABASE_URL is not set');
+  // "npm run dev" reloads .env files while it runs: a changed address must not keep the old database.
+  if (!globalForDb.sql || globalForDb.sqlAddress !== address) {
+    globalForDb.sql?.end({ timeout: 5 }).catch(() => {});
+    globalForDb.sql = postgres(address, { max: 10, ...connectionOptions(address) });
+    globalForDb.sqlAddress = address;
   }
   return globalForDb.sql;
 }
+
+/** Finds property names that begin with the typed letters: "su" finds "Sunny shared room". "%" and "_" are plain text here. */
+export const nameMatches = (column: postgres.PendingQuery<postgres.Row[]>, q: string) => db()`starts_with(lower(${column}), lower(${q}))`;

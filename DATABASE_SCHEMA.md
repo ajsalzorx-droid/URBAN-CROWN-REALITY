@@ -1,6 +1,6 @@
 # ROOMLY data model plan
 
-The applied schema is in `prisma/schema.prisma` and `prisma/migrations/` (listings, enquiries, wishlist_items, site_photos, admin_login_limits, admin_login_codes and data_versions). The rest of this page is a plan for later, not yet built.
+The applied schema is in `prisma/schema.prisma` and `prisma/migrations/` (listings, enquiries, wishlist_items, site_photos, admins, users, admin_login_limits, admin_login_codes, login_sessions and data_versions). The rest of this page is a plan for later, not yet built.
 
 ## Main entities
 

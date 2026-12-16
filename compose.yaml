@@ -25,6 +25,7 @@ services:
     build: { context: ., target: app }
     env_file: .env
     environment:
+      ADMIN_PASSWORD: "" # only c.js needs it, not the running app
       DATABASE_URL: postgres://roomly:${POSTGRES_PASSWORD}@db:5432/roomly
     ports: ["127.0.0.1:${APP_PORT:-3040}:3000"]
     depends_on:

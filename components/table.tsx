@@ -68,13 +68,16 @@ export function useTable<D extends TableData>(name: DataSource, path: string, in
     timer.current = setTimeout(() => { if (wanted(text) !== latest.current.q) open(tableHref(path, { ...latest.current, q: wanted(text), page: 1 }), false); }, DEBOUNCE);
   }
   return {
-    data, filter, loading, failed, query, search, open, refresh: () => void load(),
+    data, filter, loading, failed, query, search, open, tooShort: query.trim().length === 1, refresh: () => void load(),
     /** After this admin changed something: the event does the same, but this also works without a connection for events. */
     reload: () => void load(true),
     applyFilter: (change: Partial<Filter>) => open(tableHref(path, { ...latest.current, q: wanted(query), ...change, page: 1 })),
     href: (page: number) => tableHref(path, { ...filter, page }),
   };
 }
+
+/** Shown after one letter, because the rows on screen are not filtered yet. */
+export const SearchHint = ({ show }: { show: boolean }) => <small className="type-more" role="status">{show && 'Type 1 more letter'}</small>;
 
 export function TableError({ onRetry }: { onRetry: () => void }) {
   return <div className="table-error" role="alert">The latest rows could not be loaded. <button type="button" onClick={onRetry}>Try again</button></div>;

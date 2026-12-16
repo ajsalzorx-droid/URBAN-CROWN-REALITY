@@ -1,7 +1,9 @@
 'use client';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { areas, categories, facilities, MAX_IMAGE_BYTES, periods, types } from '@/lib/constants';
+import { areas, categories, facilities, listingStatuses, MAX_IMAGE_BYTES, periods, types } from '@/lib/constants';
 import { imageSrc } from '@/lib/format';
+import { confirmDelete } from '@/components/confirm-delete';
+import type { Toast } from '@/components/toast';
 import type { Listing } from '@/lib/types';
 import { removeListing, saveListing } from '../../actions';
 
@@ -16,7 +18,7 @@ async function uploadPhoto(file: File): Promise<string> {
   return data.url;
 }
 
-export function ListingForm({ listing, toast, onDone }: { listing: Listing | null; toast: (text: string) => void; onDone: (message: string) => void }) {
+export function ListingForm({ listing, toast, onDone }: { listing: Listing | null; toast: Toast; onDone: (message?: string) => void }) {
   const [busy, setBusy] = useState<'' | 'save' | 'delete'>('');
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState('');
@@ -25,7 +27,7 @@ export function ListingForm({ listing, toast, onDone }: { listing: Listing | nul
 
   function choose(e: ChangeEvent<HTMLInputElement>) {
     const next = e.target.files?.[0] ?? null;
-    if (next && next.size > MAX_IMAGE_BYTES) { e.target.value = ''; toast('The image must be 4 MB or smaller'); return; }
+    if (next && next.size > MAX_IMAGE_BYTES) { e.target.value = ''; toast('The image must be 4 MB or smaller', 'error'); return; }
     setFile(next); setPreview(next ? URL.createObjectURL(next) : '');
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -40,17 +42,18 @@ export function ListingForm({ listing, toast, onDone }: { listing: Listing | nul
       }
       form.set('imageUrl', imageUrl);
       const result = await saveListing(listing?.id ?? null, form);
-      if (result.ok) return onDone(listing ? 'Property updated' : 'Property added');
-      toast(result.error);
-    } catch (error) { toast(error instanceof Error ? error.message : 'Something went wrong'); }
+      if (result.ok) return onDone(`${listing ? 'Property updated' : 'Property added'}: ${form.get('title')}`);
+      toast(result.error, 'error');
+    } catch (error) { toast(error instanceof Error ? error.message : 'Something went wrong', 'error'); }
     setBusy('');
   }
   async function remove() {
-    if (!listing || !confirm(`Delete "${listing.title}"? This cannot be undone.`)) return;
+    if (!listing) return;
     setBusy('delete');
-    const result = await removeListing(listing.id).catch(() => ({ ok: false as const, error: 'No connection. Please try again.' }));
-    if (result.ok) return onDone('Property deleted');
-    toast(result.error); setBusy('');
+    const done = await confirmDelete('Delete this property?', `${listing.title} (#${listing.id}). This cannot be undone.`, () => removeListing(listing.id)).catch(() => null);
+    if (done) return onDone();
+    if (done === null) toast('The question could not be opened. Please try again.', 'error');
+    setBusy('');
   }
   const select = (name: string, label: string, options: readonly string[], value?: string) => <label className="field">{label}<select name={name} required defaultValue={value ?? ''}><option value="" disabled>Choose…</option>{options.map(o => <option key={o}>{o}</option>)}</select></label>;
   const number = (name: string, label: string, min: number, value?: number) => <label className="field">{label}<input name={name} type="number" required min={min} max={10_000_000} step={1} defaultValue={value} /></label>;
@@ -64,7 +67,7 @@ export function ListingForm({ listing, toast, onDone }: { listing: Listing | nul
       {select('area', 'Area', areas, listing?.area)}{select('type', 'Property type', types, listing?.type)}
       {select('category', 'Space for', categories, listing?.category)}{select('period', 'Payment period', periods, listing?.period ?? 'Monthly')}
       {number('price', 'Price (AED)', 1, listing?.price)}{number('deposit', 'Deposit (AED)', 0, listing?.deposit ?? 0)}
-      {number('available', 'Available spaces', 0, listing?.available ?? 1)}
+      {number('available', 'Available spaces', 0, listing?.available ?? 1)}{select('status', 'Status', listingStatuses, listing?.status ?? 'Available')}
       <label className="field wide">Description<textarea name="description" required maxLength={2000} rows={4} defaultValue={listing?.description} /></label>
       <fieldset className="wide"><legend>Details</legend>{flags.map(([name, label]) => <label key={name}><input type="checkbox" name={name} defaultChecked={listing?.[name] ?? false} />{label}</label>)}</fieldset>
       <fieldset className="wide"><legend>Facilities</legend>{facilities.map(f => <label key={f}><input type="checkbox" name="facilities" value={f} defaultChecked={listing?.facilities.includes(f) ?? false} />{f}</label>)}</fieldset>

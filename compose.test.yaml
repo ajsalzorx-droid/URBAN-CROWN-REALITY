@@ -27,8 +27,6 @@ services:
       DATABASE_URL: postgres://roomly:test@db:5432/roomly
       NEXTAUTH_URL: http://localhost:3041
       NEXTAUTH_SECRET: test-secret-for-automated-tests-only
-      ADMIN_EMAILS: admin@example.test,locked@example.test,codes@example.test,nomail@example.test
-      ADMIN_PASSWORD_HASH: "5623e8c5f67abfc8c9e56087712a04e8:de28e8ec896048bae17f52658e9d10b23d798fcdba7e210cc268cc0f765a3c96" # test-admin-password
       GOOGLE_CLIENT_ID: test
       GOOGLE_CLIENT_SECRET: test
       SMTP_HOST: mail

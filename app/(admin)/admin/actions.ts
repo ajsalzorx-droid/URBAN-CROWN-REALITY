@@ -2,12 +2,12 @@
 // Admin server actions. proxy.ts is only the first gate: an action can be called from any URL,
 // so each one checks the login itself. Open pages reload through the database's change events.
 import { currentAdmin } from '@/lib/auth';
-import { matchingEnquiries, setEnquiryStatus } from '@/lib/enquiries';
+import { deleteEnquiry, matchingEnquiries, setEnquiryStatus } from '@/lib/enquiries';
 import { enquiriesCsv } from '@/lib/format';
-import { createListing, deleteListing, listingImage, updateListing } from '@/lib/listings';
+import { createListing, deleteListing, listingImage, setListingStatus, updateListing } from '@/lib/listings';
 import { isOurImage, removeImage } from '@/lib/storage';
 import type { ActionResult } from '@/lib/types';
-import { enquiryFilterSchema, firstError, listingFromForm, listingId, statusSchema } from '@/lib/validation';
+import { enquiryFilterSchema, enquiryId, firstError, listingFromForm, listingId, listingStatusSchema, statusSchema } from '@/lib/validation';
 
 const fail = (error: string): ActionResult => ({ ok: false, error });
 const signedOut = fail('Your session has ended. Sign in again.');
@@ -27,6 +27,13 @@ export async function updateEnquiryStatus(id: unknown, status: unknown): Promise
     if (!(await setEnquiryStatus(parsed.data.id, parsed.data.status))) return fail('This enquiry no longer exists');
     return { ok: true };
   });
+}
+
+export async function removeEnquiry(id: unknown): Promise<ActionResult> {
+  if (!(await currentAdmin())) return signedOut;
+  const target = enquiryId.safeParse(id);
+  if (!target.success) return fail('Invalid request');
+  return attempt(async () => (await deleteEnquiry(target.data) ? { ok: true } : fail('This enquiry no longer exists')));
 }
 
 /** Exports every enquiry that matches the filters, not only the page on screen. */
@@ -62,6 +69,13 @@ export async function saveListing(id: unknown, form: FormData): Promise<ActionRe
     if (imageChanged) await removeImage(before?.imageUrl);
     return { ok: true };
   });
+}
+
+export async function updateListingStatus(id: unknown, status: unknown): Promise<ActionResult> {
+  if (!(await currentAdmin())) return signedOut;
+  const parsed = listingStatusSchema.safeParse({ id, status });
+  if (!parsed.success) return fail('Choose a valid status');
+  return attempt(async () => (await setListingStatus(parsed.data.id, parsed.data.status) ? { ok: true } : fail('This property no longer exists')));
 }
 
 export async function removeListing(id: unknown): Promise<ActionResult> {

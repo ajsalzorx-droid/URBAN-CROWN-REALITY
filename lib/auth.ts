@@ -6,6 +6,8 @@ import { cancelCode, checkCode, codeRequired, issueCode } from './admin-code';
 import { checkAdminLogin } from './admin-login';
 import { isAdminToken } from './admins';
 import { mailReady, sendMail } from './mail';
+import { ADMIN_COOKIE, endSession, SECURE_COOKIES, SESSION_SECONDS, sessionOpen, startSession } from './sessions';
+import { saveUser } from './users';
 
 export const googleReady = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 
@@ -41,12 +43,41 @@ async function adminLogin(input?: { email?: string; password?: string; code?: st
   return { id: email, email, name: 'Roomly Admin' };
 }
 
-export const authOptions: NextAuthOptions = {
+/** What both logins share. Each has its own cookie, so an admin is not a customer on the website, and one login never replaces the other. */
+const shared = (admin: boolean) => ({
   secret: process.env.NEXTAUTH_SECRET,
+  session: { strategy: 'jwt', maxAge: SESSION_SECONDS },
+  callbacks: {
+    async jwt({ token, account }) {
+      if (account) { // only at login
+        if (!admin) await saveUser(String(token.email), token.name || String(token.email));
+        token.admin = admin;
+        token.sid = await startSession(String(token.email), admin); // without its row nobody gets in
+      }
+      return token;
+    },
+    // The cookie alone is not enough: its row must still be in login_sessions. Logging out deletes that row.
+    session: async ({ session, token }) => ((token.admin === true) === admin && await sessionOpen(token) ? { ...session, admin } : { expires: session.expires }),
+  },
+  events: { signOut: ({ token }) => endSession(token?.sid) },
+}) satisfies Partial<NextAuthOptions>;
+
+/** Customers: Google only. */
+const customer = shared(false);
+export const authOptions: NextAuthOptions = {
+  ...customer,
   providers: [GoogleProvider({
     clientId: process.env.GOOGLE_CLIENT_ID ?? '',
     clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? '',
-  }), CredentialsProvider({
+  })],
+  pages: { signIn: '/login', error: '/login' },
+  callbacks: { ...customer.callbacks, signIn: ({ profile }) => (profile as GoogleProfile | undefined)?.email_verified === true },
+};
+
+/** Admins: the password form and an emailed code. proxy.ts, currentAdmin() and the upload API check isAdminToken(). */
+export const adminAuthOptions: NextAuthOptions = {
+  ...shared(true),
+  providers: [CredentialsProvider({
     id: 'admin',
     name: 'Admin',
     credentials: { email: { type: 'email' }, password: { type: 'password' }, code: { type: 'text' } },
@@ -56,17 +87,11 @@ export const authOptions: NextAuthOptions = {
       throw new Error('Unavailable'); // nobody gets in when the limits cannot be checked
     }),
   })],
-  session: { strategy: 'jwt', maxAge: 8 * 60 * 60 },
-  pages: { signIn: '/login', error: '/login' },
-  callbacks: {
-    // Customers use Google, admins use the password form and an emailed code. proxy.ts, currentAdmin() and the upload API check isAdminToken().
-    signIn: ({ account, profile }) => account?.provider === 'admin' || (profile as GoogleProfile | undefined)?.email_verified === true,
-    jwt: ({ token, account }) => { if (account) token.admin = account.provider === 'admin'; return token; },
-    session: ({ session, token }) => ({ ...session, admin: token.admin === true }),
-  },
+  pages: { signIn: '/admin/login', error: '/admin/login' },
+  cookies: { sessionToken: { name: ADMIN_COOKIE, options: { httpOnly: true, sameSite: 'lax', path: '/', secure: SECURE_COOKIES } } },
 };
 
-/** The signed-in person (customer or admin), or null. Says nothing about admin rights. */
+/** The customer who is logged in on the website, or null. An admin login does not count. */
 export async function currentUser() {
   const user = (await getServerSession(authOptions))?.user;
   return user?.email ? { email: user.email, name: user.name || user.email } : null;
@@ -74,9 +99,9 @@ export async function currentUser() {
 
 /** The signed-in admin, or null. Every admin action and API must call this itself. */
 export async function currentAdmin() {
-  const session = await getServerSession(authOptions);
+  const session = await getServerSession(adminAuthOptions);
   const email = session?.user?.email;
-  return isAdminToken({ admin: session?.admin, email }) ? { email: email as string, name: session?.user?.name || 'Roomly Admin' } : null;
+  return await isAdminToken({ admin: session?.admin, email }) ? { email: email as string, name: session?.user?.name || 'Roomly Admin' } : null;
 }
 
 export async function requireAdminPage() {

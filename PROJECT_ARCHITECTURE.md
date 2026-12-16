@@ -2,7 +2,7 @@
 
 ## Current app
 
-Next.js App Router with server actions, PostgreSQL through parameterised queries, next-auth logins (Google for customers, password for admins listed in `ADMIN_EMAILS`), and photos in Cloudinary. See README.md for the file map. The only customer data stored is the wishlist, by email address. There are no payments.
+Next.js App Router with server actions, PostgreSQL through parameterised queries, next-auth logins (Google for customers, stored in `users`; password for admins in the `admins` table), and photos in Cloudinary. See README.md for the file map. The only customer data stored is the wishlist, by email address. There are no payments.
 
 ## Target production architecture
 

@@ -9,6 +9,11 @@
 .login-form input:focus{outline:2px solid #9fc487;outline-offset:1px;border-color:#9fc487}
 .login-form button{width:100%;height:44px;border:0;border-radius:6px;background:var(--forest);color:#fff;font:600 12px var(--sans);margin-top:3px}
 .login-form button:hover:not(:disabled){background:#203e35}.login-form :disabled{opacity:.6;cursor:default}
+.login-form button.busy{display:flex;align-items:center;justify-content:center;gap:9px;opacity:.88;cursor:progress}
+.spinner{width:15px;height:15px;border:2px solid #ffffff4d;border-top-color:#bce6a0;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{rotate:360deg}}
+@media(prefers-reduced-motion:reduce){.spinner{animation-duration:2.4s}}
+.type-more{flex:none;font:600 10px var(--sans);color:#9a6414;white-space:nowrap}.type-more:empty{display:none}
 .login-form .login-code{font-size:20px;letter-spacing:.3em;text-align:center}
 .login-more{display:flex;justify-content:space-between;margin-top:8px}
 .login-form .login-more button{width:auto;height:36px;padding:0;background:none;color:#53684f;font-size:11px;text-decoration:underline}
@@ -28,8 +33,11 @@
 .form-actions{display:flex;gap:8px;justify-content:space-between}
 .form-actions button{height:38px;border-radius:5px;padding:0 14px;font:600 11px var(--sans);border:1px solid #e1e5dd;background:#fff;color:#485c4a;cursor:pointer}
 .form-actions .save{background:var(--forest);border-color:var(--forest);color:#fff}.form-actions .delete{color:#9a4434}
+.status-select{border:0;font-family:var(--sans);cursor:pointer}.status-select:disabled{opacity:.6}.status-pill.cancelled{background:#f8e9e6;color:#9a4434}
 .form-actions button:disabled{opacity:.6;cursor:default}
 @media(max-width:700px){.listing-form .field input,.listing-form .field select,.listing-form .field textarea{font-size:16px}.listings-table tbody td:nth-child(4)::before{content:none!important}}
+
+.swal2-popup.roomly-alert{border-radius:14px;font-family:var(--sans);font-size:14px;color:#263b2c}.roomly-alert .swal2-title{font-family:var(--display);font-weight:600}.roomly-alert .swal2-styled{border-radius:6px;font-family:var(--sans);font-weight:600}
 
 /* Motion and hover */
 @media(prefers-reduced-motion:no-preference){

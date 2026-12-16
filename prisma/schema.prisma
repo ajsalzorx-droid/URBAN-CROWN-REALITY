@@ -17,6 +17,12 @@ model admin_login_limits {
   expires_at DateTime @db.Timestamptz(6)
 }
 
+model admins {
+  email         String   @id
+  password_hash String
+  updated_at    DateTime @default(now()) @db.Timestamptz(6)
+}
+
 model data_versions {
   name    String @id
   version Int    @default(1)
@@ -31,6 +37,7 @@ model enquiries {
   status         String    @default("New")
   name           String
   email          String
+  account_email  String?
   phone          String    @default("")
   message        String
   created_at     DateTime  @default(now()) @db.Timestamptz(6)
@@ -56,6 +63,7 @@ model listings {
   verified       Boolean          @default(false)
   featured       Boolean          @default(false)
   available      Int              @default(1)
+  status         String           @default("Available")
   facilities     String[]         @default([])
   rating         Float?           @db.Real
   image_url      String?
@@ -69,9 +77,26 @@ model listings {
   @@index([area, type, category, price], map: "listings_search_idx")
 }
 
+model login_sessions {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email      String
+  admin      Boolean  @default(false)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  expires_at DateTime @db.Timestamptz(6)
+
+  @@index([expires_at], map: "login_sessions_expires_idx")
+}
+
 model site_photos {
   name String @id
   url  String
+}
+
+model users {
+  email         String   @id
+  name          String
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  last_login_at DateTime @default(now()) @db.Timestamptz(6)
 }
 
 model wishlist_items {

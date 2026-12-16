@@ -2,7 +2,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { sendEnquiry } from '@/app/actions';
-import { imageSrc, listingHref, money, moveInCost, parseSmartSearch, perPeriod } from '@/lib/format';
+import { availability, imageSrc, listingHref, loginHref, money, moveInCost, parseSmartSearch, perPeriod } from '@/lib/format';
+import type { Toast } from '@/components/toast';
 import type { Listing } from '@/lib/types';
 import { useUser } from './user';
 
@@ -11,7 +12,7 @@ export type ModalState =
   | { kind: 'share' } | { kind: 'smart' } | { kind: 'menu' };
 
 type Props = {
-  modal: ModalState; home: boolean; saved: number[]; toast: (text: string) => void;
+  modal: ModalState; home: boolean; saved: number[]; toast: Toast;
   open: (modal: ModalState | null) => void; onSave: (id: number) => void; onClearCompare: () => void;
   onSmart: (found: ReturnType<typeof parseSmartSearch>) => void;
 };
@@ -20,7 +21,7 @@ const Fact = ({ label, children }: { label: string; children: ReactNode }) => <d
 const Cost = ({ label, amount, total }: { label: string; amount: number; total?: boolean }) => <div className={`cost-row ${total ? 'total' : ''}`}><span>{label}</span><b>AED {money(amount)}</b></div>;
 
 export const Facts = ({ p, facilities = true }: { p: Listing; facilities?: boolean }) => <dl className="modal-facts">
-  <Fact label="Space type">{p.type}</Fact><Fact label="Sample availability">{p.ready ? 'Ready now' : 'Coming soon'}</Fact>
+  <Fact label="Space type">{p.type}</Fact><Fact label="Sample availability">{availability(p)}</Fact>
   <Fact label="Deposit shown">{p.deposit ? `AED ${money(p.deposit)}` : 'No deposit*'}</Fact><Fact label="Utilities">{p.bills ? 'Bills included*' : 'Ask operator'}</Fact>
   <Fact label="Available sample spaces">{p.available}</Fact>{facilities && <Fact label="Facilities">{p.facilities.slice(0, 2).join(', ')}</Fact>}
 </dl>;
@@ -55,7 +56,7 @@ function Details({ p, saved, open, onSave }: Props & { p: Listing }) {
 }
 
 function Enquiry({ p, ask, open, toast }: Props & { p: Listing; ask: 'enquiry' | 'viewing' }) {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false), user = useUser();
   const viewing = ask === 'viewing';
   // onSubmit rather than <form action>, so what was typed stays there if the server rejects it.
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -64,29 +65,34 @@ function Enquiry({ p, ask, open, toast }: Props & { p: Listing; ask: 'enquiry' |
     const values = Object.fromEntries(new FormData(e.currentTarget));
     const result = await sendEnquiry({ ...values, listingId: p.id, kind: ask }).catch(() => ({ ok: false as const, error: 'No connection. Please try again.' }));
     setBusy(false);
-    if (!result.ok) return toast(result.error);
+    if (!result.ok) return toast(result.error, 'error');
     open(null);
-    toast(viewing ? 'Viewing request sent to ROOMLY' : 'Enquiry sent to ROOMLY');
+    toast(`${viewing ? 'Viewing request' : 'Enquiry'} sent: ${p.title}`);
   }
   return <>
     <Eyebrow>{viewing ? 'VIEWING REQUEST' : 'PROPERTY ENQUIRY'}</Eyebrow>
     <h2 id="modalTitle">{viewing ? 'Request a viewing' : 'Ask about this space'}</h2>
     <p>{p.title} · {p.area}, Dubai</p>
+    {!user ? <>
+      <p>Log in first, so the ROOMLY team knows who is asking and can reply to you.</p>
+      <div className="modal-actions"><Link className="primary-btn" href={loginHref(p)} onClick={() => open(null)}>Log in to continue</Link></div>
+    </> : <>
     <form id="enquiryForm" className="enquiry-form" onSubmit={submit}>
-      <label>Your name<input name="name" required maxLength={100} autoComplete="name" placeholder="Full name" /></label>
-      <label>Email address<input name="email" type="email" required maxLength={200} autoComplete="email" placeholder="you@example.com" /></label>
+      <label>Your name<input name="name" required maxLength={100} autoComplete="name" placeholder="Full name" defaultValue={user.name} /></label>
+      <label>Email address<input name="email" type="email" required maxLength={254} autoComplete="email" placeholder="you@example.com" defaultValue={user.email} /></label>
       <label>Phone number <small>(optional)</small><input name="phone" type="tel" maxLength={25} autoComplete="tel" placeholder="+971 …" /></label>
       <label>Your message<textarea name="message" required maxLength={2000} rows={3} placeholder="Tell us what you would like to know" /></label>
       <button className="primary-btn" type="submit" disabled={busy}>{busy ? 'Sending…' : `Send ${viewing ? 'viewing request' : 'enquiry'}`}</button>
     </form>
     <p style={{ fontSize: 9 }}>Your name, contact details and message are stored by ROOMLY so the team can reply.</p>
+    </>}
   </>;
 }
 
 const compareRows: [string, (p: Listing) => string][] = [
   ['Space', p => p.type], ['Accommodation for', p => p.category], ['Rent', p => `AED ${money(p.price)} / ${perPeriod(p)}`],
   ['Deposit', p => (p.deposit ? `AED ${money(p.deposit)}` : 'None shown')], ['Utilities', p => (p.bills ? 'Included*' : 'Ask operator')],
-  ['Availability', p => (p.ready ? 'Ready now' : 'Coming soon')], ['Facilities', p => p.facilities.join(', ')], ['Sample rating', p => (p.rating === null ? '—' : `★ ${p.rating.toFixed(1)}`)],
+  ['Availability', availability], ['Facilities', p => p.facilities.join(', ')], ['Sample rating', p => (p.rating === null ? '—' : `★ ${p.rating.toFixed(1)}`)],
 ];
 function Compare({ items, onClearCompare }: Props & { items: Listing[] }) {
   const head = { textAlign: 'left', padding: 8, borderBottom: '1px solid #ddd' } as const, cell = { padding: 9, borderBottom: '1px solid #eee' };

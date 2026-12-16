@@ -3,24 +3,27 @@ import assert from 'node:assert/strict';
 import { codeRequired } from '../lib/admin-code.ts';
 import { connectionOptions } from '../lib/db.ts';
 import { emptySearch as noSearch, readSearch, searchHref } from '../lib/search.ts';
-import { isAdminEmail, isAdminToken } from '../lib/admins.ts';
 import { checkPassword, hashPassword } from '../lib/password.ts';
 import { enquiriesCsv, listingHref, listingId, moveInCost, parseSmartSearch, whatsappUrl } from '../lib/format.ts';
 import { pageNumbers, paginate, tableHref } from '../lib/pagination.ts';
 import type { Enquiry } from '../lib/types.ts';
-import { enquiryFilterSchema, enquirySchema, listingFilterSchema, listingFromForm, pageSchema, searchSchema, statusSchema } from '../lib/validation.ts';
+import { afterLogin, enquiryFilterSchema, enquirySchema, listingFilterSchema, listingFromForm, pageSchema, searchSchema, statusSchema } from '../lib/validation.ts';
 
-const enquiry = { listingId: 1, kind: 'enquiry', name: 'Asha', email: 'Asha@Example.com', phone: '+971 50 000 0000', message: 'Hello' };
+const enquiry = { listingId: 1, kind: 'enquiry', name: 'Asha', email: 'asha@example.test', phone: '+971 50 000 0000', message: 'Hello' };
 const form = (over: Record<string, string> = {}) => {
   const f = new FormData();
-  for (const [k, v] of Object.entries({ title: 'Room', area: 'Deira', type: 'Private Room', category: 'Single', price: '1500', period: 'Monthly', deposit: '0', available: '1', description: 'Nice', ...over })) f.set(k, v);
+  for (const [k, v] of Object.entries({ title: 'Room', area: 'Deira', type: 'Private Room', category: 'Single', price: '1500', period: 'Monthly', deposit: '0', available: '1', status: 'Available', description: 'Nice', ...over })) f.set(k, v);
   return f;
 };
 
 describe('validation', () => {
-  test('enquiry: valid input passes and the email is normalised', () => assert.equal(enquirySchema.parse(enquiry).email, 'asha@example.com'));
+  test('enquiry: valid input passes, and the email is cleaned; fields that do not belong are dropped', () => assert.deepEqual(enquirySchema.parse({ ...enquiry, email: ' Asha@Example.test ', accountEmail: 'someone@else.test' }), enquiry));
+  test('after login: only a property page, never another website', () => {
+    assert.equal(afterLogin.parse('/spaces/12-bright-room'), '/spaces/12-bright-room');
+    for (const bad of [undefined, ['/spaces/1'], '//evil.example', 'https://evil.example', '/\\evil.example', '/spaces/1/../../admin', '/spaces/1?x=//evil.example', '/spaces/1\n']) assert.equal(afterLogin.parse(bad), '/');
+  });
   for (const [name, bad] of Object.entries({
-    'empty name': { name: '  ' }, 'bad email': { email: 'nope' }, 'bad phone': { phone: 'abc' }, 'long message': { message: 'x'.repeat(2001) },
+    'empty name': { name: '  ' }, 'bad phone': { phone: 'abc' }, 'no email': { email: '' }, 'bad email': { email: 'asha@' }, 'line break in email': { email: 'a@b.test\nBcc: c@d.test' }, 'long message': { message: 'x'.repeat(2001) },
     'unknown kind': { kind: 'admin' }, 'SQL as listing id': { listingId: '1; DROP TABLE listings' }, 'NUL byte': { message: 'a\0b' }, 'object as name': { name: { $ne: '' } },
   })) test(`enquiry rejected: ${name}`, () => assert.equal(enquirySchema.safeParse({ ...enquiry, ...bad }).success, false));
 
@@ -46,13 +49,6 @@ describe('helpers', () => {
   test('CSV escapes quotes and neutralises formulas', () => {
     const csv = enquiriesCsv([{ name: '=HYPERLINK("http://evil.example")', message: 'say "hi"' } as Enquiry]);
     assert.ok(csv.includes(`"'=HYPERLINK(""http://evil.example"")"`) && csv.includes('"say ""hi"""'));
-  });
-  test('admin list: exact match only, and empty means nobody', () => {
-    process.env.ADMIN_EMAILS = 'Boss@example.com, two@example.com';
-    assert.ok(isAdminEmail('boss@EXAMPLE.com') && isAdminEmail('two@example.com'));
-    assert.ok(!isAdminEmail('xboss@example.com') && !isAdminEmail('') && !isAdminEmail(undefined));
-    process.env.ADMIN_EMAILS = '';
-    assert.ok(!isAdminEmail('') && !isAdminEmail('boss@example.com'));
   });
 });
 
@@ -86,14 +82,6 @@ describe('admin password login', () => {
     assert.ok(await checkPassword('correct horse', a));
     assert.ok(!(await checkPassword('Correct horse', a)));
     for (const broken of ['', 'x', 'correct horse', ':']) assert.ok(!(await checkPassword('correct horse', broken)));
-  });
-  test('an admin address from another login is not an admin', () => {
-    const old = process.env.ADMIN_EMAILS;
-    try {
-      process.env.ADMIN_EMAILS = 'a@x.test';
-      assert.ok(isAdminToken({ admin: true, email: 'a@x.test' }));
-      for (const t of [null, {}, { email: 'a@x.test' }, { admin: 'true', email: 'a@x.test' }, { admin: true, email: 'b@x.test' }]) assert.ok(!isAdminToken(t));
-    } finally { if (old === undefined) delete process.env.ADMIN_EMAILS; else process.env.ADMIN_EMAILS = old; }
   });
 });
 

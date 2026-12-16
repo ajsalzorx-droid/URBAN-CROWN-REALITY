@@ -26,7 +26,7 @@ html{scroll-padding-top:72px}
 /* Only where there is a real pointer, so effects do not stick after a tap */
 @media(hover:hover) and (prefers-reduced-motion:no-preference){
   .property-card:hover{translate:0 -6px}
-  .property-card:hover .card-photo-wrap{box-shadow:0 18px 38px -12px #142d2755}
+  .property-card:hover{box-shadow:0 2px 4px #142d270d,0 22px 42px -14px #142d2759}
   .property-card:hover .card-photo{transform:scale(1.08)}
   .property-card:hover .card-title{color:#3f7350}
   .card-photo-wrap::after,.search-btn::after,.cta-btn::after,.login-btn::after,.primary-btn::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,#ffffff52 50%,transparent 65%);translate:-110% 0;pointer-events:none}
@@ -128,3 +128,20 @@ main{overflow-x:clip}
 .account-btn i{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--lime);color:var(--forest);font:700 12px var(--sans);flex:none}
 .account-btn span{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .profile-name{font-weight:inherit;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The customer's own enquiries on the account page */
+.user-login:has(.my-enquiries){align-content:center;gap:22px}
+.my-enquiries{width:min(620px,100%);background:#fff;border:1px solid var(--line);border-radius:14px;padding:26px 28px}
+.my-enquiries h2{font:600 19px var(--display);letter-spacing:-.5px;color:var(--forest);margin:0 0 8px}
+.my-enquiries p{font-size:13px;line-height:1.6;color:#69716a;margin:8px 0 0}
+.my-enquiries p a{color:var(--forest);font-weight:600;text-decoration:underline}
+.my-enquiries ul{list-style:none;margin:0;padding:0}
+.my-enquiries li{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:14px 0;border-top:1px solid var(--line)}
+.my-enquiries li:first-child{border-top:0}
+.my-enquiries li div{min-width:0;overflow-wrap:anywhere}
+.my-enquiries b{font-size:14px;color:var(--forest)}
+.my-enquiries small{display:block;font-size:12px;line-height:1.6;color:#69716a}
+.my-status{flex:none;border-radius:12px;padding:5px 11px;font-size:11px;font-weight:600;background:#eeefed;color:#5c625c}
+.my-status.new{background:#fbf2dc;color:#7a5f1c}
+.my-status.contacted{background:#e8f2e5;color:#40663a}
+.my-status.viewing-arranged{background:#eaf0fa;color:#3f5b88}
+.my-status.cancelled{background:#f8e9e6;color:#9a4434}

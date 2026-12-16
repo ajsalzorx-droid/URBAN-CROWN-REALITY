@@ -23,3 +23,10 @@ label:has(input:not([type=checkbox],[type=file],:disabled)){cursor:text}
 ::-webkit-scrollbar-thumb{background:#b4c2b0;border-radius:6px}
 ::-webkit-scrollbar-thumb:hover{background:#7f947b}
 @supports not selector(::-webkit-scrollbar){html,body *{scrollbar-width:thin;scrollbar-color:#b4c2b0 transparent}}
+
+/* Short messages after an action: green tick when it worked, red mark when it did not */
+.toast{display:flex;align-items:center;gap:10px;z-index:60;width:max-content;max-width:min(440px,90vw);padding:12px 18px 12px 12px;border-radius:12px;font-size:13px;line-height:1.4;text-align:left;overflow-wrap:anywhere;box-shadow:0 10px 30px #142d2740;transition:opacity .25s,transform .25s}
+.toast i{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#bce6a0;color:#142d27;font:700 13px/1 Arial,sans-serif}
+.toast.error{background:#8f2f27}
+.toast.error i{background:#fff;color:#8f2f27}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}

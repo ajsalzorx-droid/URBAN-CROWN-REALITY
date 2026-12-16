@@ -4,7 +4,7 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import { getServerSession } from 'next-auth';
 import sharp from 'sharp';
 import { isAdminToken } from '@/lib/admins';
-import { authOptions } from '@/lib/auth';
+import { adminAuthOptions } from '@/lib/auth';
 import { MAX_IMAGE_BYTES } from '@/lib/constants';
 import { storageReady, uploadImage } from '@/lib/storage';
 
@@ -18,10 +18,10 @@ const receive = multer({
 export default async function handler(req: NextApiRequest & { file?: Express.Multer.File }, res: NextApiResponse) {
   const fail = (status: number, error: string) => res.status(status).json({ error });
   if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return fail(405, 'Method not allowed'); }
-  const session = await getServerSession(req, res, authOptions);
-  if (!isAdminToken({ admin: session?.admin, email: session?.user?.email })) return fail(401, 'Sign in as an admin first');
+  const session = await getServerSession(req, res, adminAuthOptions);
+  if (!await isAdminToken({ admin: session?.admin, email: session?.user?.email })) return fail(401, 'Sign in as an admin first');
   if (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') return fail(403, 'Cross-site upload blocked');
-  if (!storageReady()) return fail(503, 'Photo storage is not set up yet. Add CLOUDINARY_URL');
+  if (!storageReady()) return fail(503, 'Photos cannot be uploaded: CLOUDINARY_URL is missing or not complete. It needs the API key, API secret and cloud name. You can save without a photo');
 
   try {
     await new Promise<void>((resolve, reject) => receive(req as never, res as never, err => (err ? reject(err) : resolve())));

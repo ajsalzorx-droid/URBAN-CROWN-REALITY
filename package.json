@@ -14,7 +14,7 @@
     "db:up": "docker compose up -d --wait db",
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate.mjs",
     "db:new": "node --env-file-if-exists=.env scripts/migrate.mjs new",
-    "admin:password": "node scripts/admin-password.mjs",
+    "admin:register": "node c.js",
     "test": "node --test tests/unit.test.ts",
     "test:e2e": "docker compose -f compose.test.yaml up -d --build && node --test tests/e2e.test.ts",
     "test:e2e:stop": "docker compose -f compose.test.yaml down -v",
@@ -31,6 +31,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sharp": "^0.35.6",
+    "sweetalert2": "^11.26.28",
     "zod": "^4.6.7"
   },
   "devDependencies": {

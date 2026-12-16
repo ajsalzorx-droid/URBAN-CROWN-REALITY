@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import { useFlash } from '@/components/flash';
 import { useToast } from '@/components/toast';
 import type { parseSmartSearch } from '@/lib/format';
 import type { Listing } from '@/lib/types';
@@ -9,14 +10,18 @@ import { useUser } from './user';
 import { ModalContent, type ModalState } from './modals';
 
 /** Saved spaces, comparison, pop-ups and messages shared by the public pages. */
+/** A click outside or Escape closes a popup, but not the enquiry form: what was typed would be lost. */
+const dismiss = (modal: ModalState | null) => (modal?.kind === 'enquiry' ? modal : null);
+
 export function useSite() {
   const { saved, ready, broken, reload, toggle, forget } = useSaved();
   const [compared, setCompared] = useState<Listing[]>([]);
   const [modal, setModal] = useState<ModalState | null>(null);
   const { toast, element: toastElement } = useToast();
+  useFlash(toast, useUser()?.name);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setModal(null); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setModal(dismiss); };
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('keydown', onKey); };
   }, []);
@@ -27,11 +32,11 @@ export function useSite() {
 
   async function toggleSave(id: number) {
     const error = await toggle(id);
-    toast(error ?? (saved.includes(id) ? 'Removed from your saved spaces' : 'Saved to your spaces'));
+    if (error) toast(error, 'error'); else toast(saved.includes(id) ? 'Removed from your saved spaces' : 'Saved to your spaces');
   }
   function toggleCompare(p: Listing) {
     const has = compared.some(x => x.id === p.id);
-    if (!has && compared.length >= 4) return toast('Compare up to 4 spaces at a time');
+    if (!has && compared.length >= 4) return toast('Compare up to 4 spaces at a time', 'error');
     const next = has ? compared.filter(x => x.id !== p.id) : [...compared, p];
     setCompared(next);
     toast(has ? 'Removed from comparison' : 'Added to comparison');
@@ -120,7 +125,7 @@ export function Frame({ site, page = 'home', onSmart, children }: FrameProps) {
     </nav>
     <a className="whatsapp-float" href="https://wa.me/971543962660?text=Hi%20ROOMLY%2C%20I%E2%80%99m%20looking%20for%20accommodation%20in%20Dubai." target="_blank" rel="noopener noreferrer" aria-label="Chat with ROOMLY on WhatsApp at +971 54 396 2660" title="Chat with us on WhatsApp"><img src="/assets/whatsapp.webp" alt="" width="60" height="60" /></a>
     {site.toastElement}
-    <div className={`modal-backdrop ${modal ? 'open' : ''}`} id="modalBackdrop" data-lenis-prevent onClick={e => { if (e.target === e.currentTarget) setModal(null); }}>
+    <div className={`modal-backdrop ${modal ? 'open' : ''}`} id="modalBackdrop" data-lenis-prevent onClick={e => { if (e.target === e.currentTarget) setModal(dismiss); }}>
       <section className="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
         <button className="modal-close" id="modalClose" aria-label="Close" onClick={() => setModal(null)}>×</button>
         <div id="modalContent">{modal && <ModalContent modal={modal} home={home} saved={saved} toast={toast} open={setModal} onSave={site.toggleSave} onClearCompare={site.clearCompare} onSmart={onSmart} />}</div>

@@ -60,19 +60,22 @@ export async function saveSpace(id: unknown, on: unknown): Promise<ActionResult>
   }
 }
 
-/** Called when someone opens WhatsApp from a listing, so the admin sees it in the dashboard. */
+/** Called when a logged-in person opens WhatsApp from a listing, so the admin sees it in the dashboard. */
 export async function noteWhatsapp(id: unknown): Promise<void> {
-  const parsed = listingId.safeParse(id);
-  if (!parsed.success) return;
-  try { await recordWhatsapp(parsed.data, await currentUser()); } catch (error) { console.error('WhatsApp enquiry could not be noted', error); }
+  const user = await currentUser(), parsed = listingId.safeParse(id);
+  if (!user || !parsed.success) return;
+  try { await recordWhatsapp(parsed.data, user); } catch (error) { console.error('WhatsApp enquiry could not be noted', error); }
 }
 
+/** Only for people who are logged in. */
 export async function sendEnquiry(input: unknown): Promise<ActionResult> {
+  const user = await currentUser();
+  if (!user) return { ok: false, error: 'Log in to send an enquiry.' };
   const parsed = enquirySchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
   try {
-    const result = await createEnquiry(parsed.data);
-    if (result === 'limited') return { ok: false, error: 'Too many messages from this email. Please try again in an hour.' };
+    const result = await createEnquiry(parsed.data, user.email);
+    if (result === 'limited') return { ok: false, error: 'Too many messages from your account. Please try again in an hour.' };
     if (result === 'no-listing') return { ok: false, error: 'This space is no longer listed.' };
     return { ok: true };
   } catch (error) {

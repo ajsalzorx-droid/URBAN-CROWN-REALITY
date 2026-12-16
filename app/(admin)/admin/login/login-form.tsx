@@ -1,6 +1,8 @@
 'use client';
 import { useState, type FormEvent } from 'react';
-import { signIn } from 'next-auth/react';
+import { adminSignIn } from '@/components/admin-auth';
+import { leaveNote, useFlash } from '@/components/flash';
+import { useToast } from '@/components/toast';
 
 const messages: Record<string, string> = {
   CredentialsSignin: 'The email or password is not correct.',
@@ -17,6 +19,18 @@ const codeNotes: Record<string, string> = {
   CodeLogged: 'Email is not set up yet, so the code was written to the server log. Vercel: the Logs tab. Docker: docker compose logs web',
 };
 
+/** Shows a turning ring from the click until the answer, or until the next page opens. */
+function SubmitButton({ busy, busyText, disabled, children }: { busy: boolean; busyText: string; disabled?: boolean; children: string }) {
+  return <button className={busy ? 'busy' : undefined} disabled={disabled || busy} aria-busy={busy}>{busy ? <><span className="spinner" aria-hidden="true" />{busyText}</> : children}</button>;
+}
+
+/** "You are logged out". Outside the login card, whose animation would otherwise move it. */
+export function LoginToast() {
+  const { toast, element } = useToast();
+  useFlash(toast);
+  return element;
+}
+
 type Account = { email: string; password: string };
 
 export function LoginForm({ disabled }: { disabled: boolean }) {
@@ -27,8 +41,8 @@ export function LoginForm({ disabled }: { disabled: boolean }) {
 
   async function send(details: Account, code?: string) {
     setBusy(true); setError('');
-    const result = await signIn('admin', { ...details, ...(code ? { code } : {}), redirect: false }).catch(() => undefined);
-    if (result?.ok) return window.location.assign('/admin');
+    const result = await adminSignIn({ ...details, ...(code ? { code } : {}) }).catch(() => undefined);
+    if (result?.ok) { leaveNote('login'); return window.location.assign('/admin'); }
     const reason = result?.error ?? '';
     if (codeNotes[reason]) { setAccount(details); setNote(codeNotes[reason]); }
     else setError(messages[reason] ?? unknownError);
@@ -50,7 +64,7 @@ export function LoginForm({ disabled }: { disabled: boolean }) {
     <p role="status">{note}</p>
     {problem}
     <label>6-digit code<input className="login-code" name="code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="\s*(\d\s*){6}" title="The 6 digits from the email" required maxLength={12} autoFocus /></label>
-    <button disabled={busy}>{busy ? 'Please wait…' : 'Verify and sign in'}</button>
+    <SubmitButton busy={busy} busyText="Checking the code…">Verify and sign in</SubmitButton>
     <div className="login-more"><button type="button" disabled={busy} onClick={() => void send(account)}>Send a new code</button><button type="button" disabled={busy} onClick={restart}>Use another account</button></div>
   </form>;
   // method="post" keeps the password out of the address bar if the form is sent before the page is ready.
@@ -58,6 +72,6 @@ export function LoginForm({ disabled }: { disabled: boolean }) {
     {problem}
     <label>Email<input name="email" type="email" autoComplete="username" required maxLength={200} disabled={disabled} /></label>
     <label>Password<input name="password" type="password" autoComplete="current-password" required maxLength={200} disabled={disabled} /></label>
-    <button disabled={disabled || busy}>{busy ? 'Please wait…' : 'Continue'}</button>
+    <SubmitButton busy={busy} busyText="Signing in…" disabled={disabled}>Continue</SubmitButton>
   </form>;
 }

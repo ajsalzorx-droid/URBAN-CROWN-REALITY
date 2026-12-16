@@ -1,7 +1,7 @@
 'use client';
 import { use, useState, type KeyboardEvent } from 'react';
 import Link from 'next/link';
-import { imageSrc, listingHref, money, perPeriod } from '@/lib/format';
+import { availability, imageSrc, listingHref, money, perPeriod } from '@/lib/format';
 import type { Listing, ListingPage } from '@/lib/types';
 import { scrollIn } from './scroll-in';
 import { WhatsappLink } from './whatsapp-link';
@@ -26,8 +26,8 @@ export function Card({ p, index, saved, compared, onSave, onCompare, onOpen, onD
             ref={img => { if (img?.complete && img.naturalWidth) setPhoto('loaded'); }}
             onLoad={() => setPhoto('loaded')} onError={() => setPhoto('failed')} />
         )}
-        {p.verified && <span className="card-badge">✓ DETAILS CHECKED*</span>}
-        {p.featured && <span className="card-badge featured">SAMPLE FEATURE</span>}
+        {p.status !== 'Available' ? <span className="card-badge taken">{p.status.toUpperCase()}</span> : p.verified && <span className="card-badge">✓ DETAILS CHECKED*</span>}
+        {p.featured && p.status === 'Available' && <span className="card-badge featured">SAMPLE FEATURE</span>}
         <button className={`compare-btn ${isCompared ? 'added' : ''}`} onClick={e => { e.stopPropagation(); onCompare(p); }}>{isCompared ? '✓ Added' : '⊞ Compare'}</button>
         <button className={`heart-btn ${isSaved ? 'saved' : ''}`} aria-label={`${isSaved ? 'Remove saved' : 'Save'} ${p.title}`} onClick={e => { e.stopPropagation(); onSave(p.id); }}>{isSaved ? '♥' : '♡'}</button>
       </div>
@@ -38,7 +38,7 @@ export function Card({ p, index, saved, compared, onSave, onCompare, onOpen, onD
         <div className="card-location">⌖ {p.area}, Dubai</div>
         <div className="card-price-row"><span className="card-price">AED {money(p.price)} <small>/ {perPeriod(p)}</small></span><span className="card-type">{p.bills ? 'BILLS INCL.' : 'BILLS EXTRA'}</span></div>
         <div className="card-amenities">{p.facilities.join(' · ')}</div>
-        <div className="availability">● Sample · {p.available} {p.available === 1 ? 'space' : 'spaces'} · Available {p.ready ? 'now' : 'soon'}</div>
+        <div className={`availability ${p.status === 'Available' ? '' : 'taken'}`}>● Sample · {p.status === 'Available' && `${p.available} ${p.available === 1 ? 'space' : 'spaces'} · `}{availability(p)}</div>
         <WhatsappLink p={p} className="whatsapp-card-btn" aria-label={`Send a WhatsApp enquiry about ${p.title}, listing ${p.id}`}><img src="/assets/whatsapp.webp" alt="" />WhatsApp enquiry</WhatsappLink>
         {onDelete && <button type="button" className="delete-card-btn" aria-label={`Delete ${p.title} from your wishlist`} onClick={e => { e.stopPropagation(); onDelete(p.id); }}>Delete</button>}
       </div>

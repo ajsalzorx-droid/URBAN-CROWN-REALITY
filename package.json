@@ -1,0 +1,53 @@
+{
+  "name": "roomly",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "dev": "next dev -p 3040",
+    "build": "next build",
+    "start": "next start -p 3040",
+    "typecheck": "tsc --noEmit",
+    "db:up": "docker compose up -d --wait db",
+    "db:migrate": "node --env-file-if-exists=.env scripts/migrate.mjs",
+    "db:new": "node --env-file-if-exists=.env scripts/migrate.mjs new",
+    "admin:password": "node scripts/admin-password.mjs",
+    "test": "node --test tests/unit.test.ts",
+    "test:e2e": "docker compose -f compose.test.yaml up -d --build && node --test tests/e2e.test.ts",
+    "test:e2e:stop": "docker compose -f compose.test.yaml down -v",
+    "docker:up": "docker compose up -d --build"
+  },
+  "dependencies": {
+    "aos": "^2.3.4",
+    "lenis": "^1.3.30",
+    "multer": "^2.5.0",
+    "next": "^16.5.2",
+    "next-auth": "^4.24.15",
+    "nodemailer": "^10.6.7",
+    "postgres": "^4.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/aos": "^3.0.8",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "prisma": "^7.10.1",
+    "typescript": "5.9"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "^3.22.6"
+    },
+    "next-auth": {
+      "nodemailer": "$nodemailer"
+    }
+  }
+}

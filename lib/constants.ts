@@ -1,0 +1,15 @@
+export const areas = ['Deira', 'Bur Dubai', 'Al Karama', 'Business Bay', 'Al Barsha', 'Al Nahda', 'JLT', 'Dubai Marina', 'Discovery Gardens', 'Al Qusais', 'International City', 'Al Satwa', 'JVC', 'Dubai Silicon Oasis', 'Al Mankhool', 'Al Rigga', 'Muhaisnah', 'Al Quoz', 'Dubai South', 'Al Warqa', 'Downtown Dubai', 'Dubai Production City', 'Al Rashidiya', 'Dubai Investment Park'] as const;
+export const types = ['Bed Space', 'Partition Room', 'Private Room', 'Master Bedroom', 'Shared Room', 'Studio Apartment', '1 BHK', '2 BHK', '3 BHK', 'Staff Accommodation'] as const;
+export const categories = ['Bachelor', 'Couple', 'Single', 'Family'] as const;
+export const facilities = ['Wi-Fi', 'Furnished', 'Kitchen access', 'AC included', 'Bills included', 'Laundry', 'Metro nearby', 'Private bathroom', 'Balcony', 'Cleaning service', 'Parking', 'Gym access'] as const;
+export const periods = ['Monthly', 'Weekly'] as const;
+export const quickFilters = ['all', 'metro', 'bills', 'nodeposit', 'ready', 'verified'] as const;
+export const sorts = ['recommended', 'low', 'high', 'newest'] as const;
+export const statuses = ['New', 'Contacted', 'Viewing arranged', 'Closed'] as const;
+export const PAGE_SIZE = 9; // wishlist
+export const HERO_WIDTH = 2200; // px, the big photo on the home page
+export const HOME_SIZE = 4; // cards on the home page
+export const LIST_SIZE = 12; // cards added by each "View more" on /spaces
+export const WISHLIST_MAX = 200;
+export const ADMIN_PAGE_SIZE = 10;
+export const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // Vercel refuses requests above 4.5 MB

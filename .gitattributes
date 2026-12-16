@@ -1,0 +1,2 @@
+# Prisma checks that applied migrations did not change, so their line endings must stay the same.
+prisma/migrations/** text eol=lf

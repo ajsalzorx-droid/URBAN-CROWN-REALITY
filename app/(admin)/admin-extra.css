@@ -1,0 +1,52 @@
+/* Additions for the login page and the Properties page, using the tokens in admin.css. */
+.login-page{min-height:100vh;display:grid;place-items:center;padding:20px}
+.login-card{width:min(380px,100%);background:#fff;border:1px solid var(--line);border-radius:9px;padding:30px 28px;box-shadow:0 12px 40px #142d2710}
+.login-card .brand{padding:0 0 26px}
+.login-card h1{font:600 22px var(--display);letter-spacing:-.8px;color:#24382b;margin:8px 0 6px}
+.login-card p{font-size:11px;line-height:1.6;color:#7f867e;margin:0 0 18px}
+.login-form label{display:block;font-size:10px;font-weight:600;color:#53604f;margin-bottom:13px}
+.login-form input{display:block;width:100%;box-sizing:border-box;height:42px;margin-top:6px;border:1px solid #d9ded5;border-radius:6px;padding:0 12px;font:500 13px var(--sans);color:#24382b;background:#fff}
+.login-form input:focus{outline:2px solid #9fc487;outline-offset:1px;border-color:#9fc487}
+.login-form button{width:100%;height:44px;border:0;border-radius:6px;background:var(--forest);color:#fff;font:600 12px var(--sans);margin-top:3px}
+.login-form button:hover:not(:disabled){background:#203e35}.login-form :disabled{opacity:.6;cursor:default}
+.login-form .login-code{font-size:20px;letter-spacing:.3em;text-align:center}
+.login-more{display:flex;justify-content:space-between;margin-top:8px}
+.login-form .login-more button{width:auto;height:36px;padding:0;background:none;color:#53684f;font-size:11px;text-decoration:underline}
+.login-form .login-more button:hover:not(:disabled){background:none;color:var(--forest)}
+.login-back{display:block;text-align:center;margin-top:16px;font-size:10px;color:#53684f;text-decoration:none}
+.side-bottom>div:nth-child(2){min-width:0}.side-bottom small{overflow:hidden;text-overflow:ellipsis}
+.sign-out{margin-left:auto;border:0;background:none;color:#758077;font:10px var(--sans);cursor:pointer;white-space:nowrap}
+.listing-thumb{width:44px;height:34px;border-radius:5px;background:#eaf0e4;object-fit:cover;flex:none}
+.listing-form{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.listing-form .wide{grid-column:1/-1}
+.listing-form label.field{display:grid;gap:6px;font-size:10px;color:#757d74}
+.listing-form .field input,.listing-form .field select,.listing-form .field textarea{width:100%;border:1px solid #e1e5dd;border-radius:5px;padding:9px;font:11px var(--sans);color:#27362b;background:#fff}
+.listing-form fieldset{border:0;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:10px;color:#4f5c50}
+.listing-form legend{font-size:10px;color:#757d74;margin-bottom:8px;padding:0}
+.listing-form fieldset label{display:flex;align-items:center;gap:7px}
+.listing-form .photo-preview{width:100%;height:170px;object-fit:cover;border-radius:6px;background:#eaf0e4}
+.form-actions{display:flex;gap:8px;justify-content:space-between}
+.form-actions button{height:38px;border-radius:5px;padding:0 14px;font:600 11px var(--sans);border:1px solid #e1e5dd;background:#fff;color:#485c4a;cursor:pointer}
+.form-actions .save{background:var(--forest);border-color:var(--forest);color:#fff}.form-actions .delete{color:#9a4434}
+.form-actions button:disabled{opacity:.6;cursor:default}
+@media(max-width:700px){.listing-form .field input,.listing-form .field select,.listing-form .field textarea{font-size:16px}.listings-table tbody td:nth-child(4)::before{content:none!important}}
+
+/* Motion and hover */
+@media(prefers-reduced-motion:no-preference){
+  .stats article,.export-btn,.refresh-btn,.google-btn,.form-actions button,.contact-actions a,.pagination a,.side-link,.listing-thumb,.row-arrow,.brand-mark,.customer-avatar{transition:translate .28s cubic-bezier(.2,.75,.25,1),scale .28s cubic-bezier(.34,1.56,.64,1),rotate .28s cubic-bezier(.34,1.56,.64,1),box-shadow .28s,background .18s,color .18s}
+  .page-heading,.stats article,.inbox,.login-card{animation:admin-rise .5s cubic-bezier(.2,.75,.25,1) both}
+  .stats article:nth-child(2){animation-delay:.05s}.stats article:nth-child(3){animation-delay:.1s}.stats article:nth-child(4){animation-delay:.15s}.inbox{animation-delay:.12s}
+  button:active,.pagination a:active{scale:.96}
+}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+  .stats article:hover{translate:0 -4px;box-shadow:0 14px 28px -14px #142d2745}
+  .export-btn:hover:enabled,.refresh-btn:hover:enabled,.google-btn:hover:enabled,.form-actions button:hover:enabled,.contact-actions a:hover,.pagination a:hover{translate:0 -2px;box-shadow:0 8px 16px -9px #142d2766}
+  .side-link:hover{translate:3px 0}.brand:hover .brand-mark{rotate:-10deg;scale:1.06}
+  tbody tr:hover .row-arrow{translate:5px 0;color:#4d7149}tbody tr:hover .listing-thumb,tbody tr:hover .customer-avatar{scale:1.1}
+  .row-arrow{display:inline-block}
+}
+@media(hover:hover){.export-btn:hover:enabled,.refresh-btn:hover:enabled{background:#edf3e9}.sign-out:hover{color:#9a4434}}
+@keyframes admin-rise{from{opacity:0;translate:0 14px}}
+
+.table-error{margin:0 20px 14px;padding:10px 13px;border-radius:6px;background:#fdf1ef;color:#9a4434;font-size:11px}
+.table-error button{border:0;background:none;color:inherit;font:inherit;font-weight:700;text-decoration:underline}

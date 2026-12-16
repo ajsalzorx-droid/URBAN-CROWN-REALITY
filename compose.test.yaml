@@ -1,0 +1,41 @@
+# Throwaway copy of the app for tests: own database, fake Google keys, fake Cloudinary. No real data or secrets.
+name: roomly-test
+services:
+  db:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: roomly, POSTGRES_DB: roomly, POSTGRES_PASSWORD: test }
+    tmpfs: [/var/lib/postgresql/data]
+    ports: ["127.0.0.1:5437:5432"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U roomly -d roomly"], interval: 2s, retries: 30 }
+  migrate:
+    build: { context: ., target: migrate }
+    environment: { DATABASE_URL: "postgres://roomly:test@db:5432/roomly" }
+    depends_on: { db: { condition: service_healthy } }
+  photos:
+    image: node:24-alpine
+    command: node /fake-cloudinary.mjs
+    volumes: ["./tests/fake-cloudinary.mjs:/fake-cloudinary.mjs:ro"]
+    ports: ["127.0.0.1:3042:3042"]
+  mail:
+    image: node:24-alpine
+    command: node /fake-smtp.mjs
+    volumes: ["./tests/fake-smtp.mjs:/fake-smtp.mjs:ro"]
+    ports: ["127.0.0.1:3043:3043"]
+  web:
+    build: { context: ., target: app }
+    environment:
+      DATABASE_URL: postgres://roomly:test@db:5432/roomly
+      NEXTAUTH_URL: http://localhost:3041
+      NEXTAUTH_SECRET: test-secret-for-automated-tests-only
+      ADMIN_EMAILS: admin@example.test,locked@example.test,codes@example.test,nomail@example.test
+      ADMIN_PASSWORD_HASH: "5623e8c5f67abfc8c9e56087712a04e8:de28e8ec896048bae17f52658e9d10b23d798fcdba7e210cc268cc0f765a3c96" # test-admin-password
+      GOOGLE_CLIENT_ID: test
+      GOOGLE_CLIENT_SECRET: test
+      SMTP_HOST: mail
+      SMTP_PORT: "2525"
+      MAIL_FROM: roomly@example.test
+      CLOUDINARY_URL: cloudinary://123:test-secret@demo
+      CLOUDINARY_API: http://photos:3042
+      CLOUDINARY_PHOTOS: http://localhost:3042
+    ports: ["127.0.0.1:3041:3000"]
+    depends_on: { migrate: { condition: service_completed_successfully } }

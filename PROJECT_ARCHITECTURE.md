@@ -1,8 +1,8 @@
 # ROOMLY project architecture
 
-## Current local demo
+## Current app
 
-This starter is a dependency-free static frontend served by `server.mjs` using Node's built-in HTTP module. `index.html` holds the public site, and `/admin` serves `admin.html`. `app.js` generates illustrative property records and implements client-side discovery. Customer enquiry and viewing forms save to browser local storage; `admin.js` reads that same local data for a searchable/status-managed inbox. There is no API, account, shared storage service, or payment service connected. The admin screen is not authenticated or suitable for sensitive real customer data. Sample properties are not market data.
+Next.js App Router with server actions, PostgreSQL through parameterised queries, next-auth logins (Google for customers, password for admins listed in `ADMIN_EMAILS`), and photos in Cloudinary. See README.md for the file map. The only customer data stored is the wishlist, by email address. There are no payments.
 
 ## Target production architecture
 
@@ -20,4 +20,4 @@ Browser input is untrusted. The browser never decides role, ownership, approved 
 
 ## Local run
 
-Run `node .\server.mjs` and open port 3000. This static preview is not the production architecture above and cannot be deployed as the requested full-stack Vercel product.
+See README.md.

@@ -1,0 +1,10 @@
+/* Parts used by both the public site and the admin panel */
+.google-btn{width:100%;height:44px;display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;border:1px solid #d9ded5;border-radius:6px;color:#2c3a30;font:600 12px var(--sans);cursor:pointer}
+.google-btn:hover{background:#fafcf8}.google-btn:disabled{opacity:.6;cursor:default}
+.login-error{border:1px solid #efd3cc;background:#fdf3f0;color:#8a4032;border-radius:6px;padding:10px 12px;font-size:10px;line-height:1.5;margin-bottom:14px}
+.pagination{display:flex;align-items:center;justify-content:center;gap:5px;padding:13px 10px;border-top:1px solid #eff0ec;font-size:10px;color:#a4aaa2}
+.pagination .slot{display:contents}
+.pagination a,.pagination>span:not(.slot){min-width:29px;height:29px;display:grid;place-items:center;border-radius:5px;padding:0 6px}
+.pagination a{border:1px solid #e1e5dd;background:#fff;color:#485c4a;text-decoration:none;font-weight:600}
+.pagination a:hover{background:#edf3e9}.pagination a.current{background:var(--forest);border-color:var(--forest);color:#fff}
+@media(max-width:700px){.pagination a,.pagination>span:not(.slot){min-width:36px;height:36px}}

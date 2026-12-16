@@ -232,6 +232,17 @@ describe('image upload (multer + Cloudinary)', () => {
     assert.match((await callAction('removeListing', [id], { cookie: admin })).body, /"ok":true/);
     assert.equal((await fetch(url)).status, 404);
   });
+  test('a photo that was not saved can be deleted, one that a property uses cannot', async () => {
+    const { url } = await (await upload(await picture(), { cookie: admin })).json();
+    const discard = (address: string, headers: Record<string, string> = { cookie: admin }) => fetch(`${BASE}/api/admin/images?url=${encodeURIComponent(address)}`, { method: 'DELETE', headers }).then(r => r.status);
+    assert.equal(await discard(url, {}), 401);
+    assert.equal(await discard(url, { cookie: admin, 'sec-fetch-site': 'cross-site' }), 403);
+    for (const bad of ['', 'https://example.com/a.webp', url.replace('roomly/listings', 'roomly')]) assert.equal(await discard(bad), 400, bad);
+    const [{ id }] = await sql`INSERT INTO listings (title, area, type, category, price, period, description, image_url) VALUES ('Used photo', 'JLT', 'Studio Apartment', 'Single', 1000, 'Monthly', 'x', ${url}) RETURNING id`;
+    assert.equal(await discard(url), 409); assert.equal((await fetch(url)).status, 200);
+    await sql`DELETE FROM listings WHERE id = ${id}`;
+    assert.equal(await discard(url), 204); assert.equal((await fetch(url)).status, 404);
+  });
   test('refuses scripts, SVG and oversized files', async () => {
     assert.equal((await upload('<?php system("id"); ?>', { cookie: admin }, 'photo.jpg')).status, 415);
     assert.equal((await upload('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>', { cookie: admin }, 'photo.png')).status, 415);

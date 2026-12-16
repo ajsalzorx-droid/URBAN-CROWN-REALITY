@@ -89,6 +89,9 @@ export async function listingImage(id: number) {
   const [found] = await db()<{ imageUrl: string | null }[]>`SELECT image_url AS "imageUrl" FROM listings WHERE id = ${id}`;
   return found;
 }
+export async function photoInUse(url: string) {
+  return (await db()`SELECT 1 FROM listings WHERE image_url = ${url} LIMIT 1`).length > 0;
+}
 export async function updateListing(id: number, v: ListingInput) {
   return (await db()`UPDATE listings SET ${db()(row(v))}, updated_at = now() WHERE id = ${id}`).count > 0;
 }

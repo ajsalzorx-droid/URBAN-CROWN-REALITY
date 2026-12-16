@@ -1,5 +1,9 @@
 // Photos are kept in Cloudinary; the database stores only their address (listings.image_url).
 import { createHash } from 'node:crypto';
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
+
+// Node gives up on an address after 250 ms, but Cloudinary's server in the USA can need longer to answer from Asia.
+setDefaultAutoSelectFamilyAttemptTimeout(3000);
 
 /** CLOUDINARY_URL is the one value Cloudinary gives: cloudinary://<API key>:<API secret>@<cloud name> */
 function config() {

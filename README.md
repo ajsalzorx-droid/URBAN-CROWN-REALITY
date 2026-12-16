@@ -78,7 +78,7 @@ Each login adds a row to `login_sessions` and logging out deletes it (`lib/sessi
 3. Add the first admin with `node c.js live`, after the first deployment. `ADMIN_EMAIL` and `ADMIN_PASSWORD` are not needed in Vercel.
 4. In Google Cloud Console add `<NEXTAUTH_URL>/api/auth/callback/google` as an authorised redirect URI.
 
-Photos may be up to 4 MB, because Vercel refuses requests above 4.5 MB.
+The browser makes a photo smaller (`components/photo.ts`) and uploads it as soon as it is chosen, so saving a property does not wait for it. A photo that is not saved is deleted again. An upload may be up to 4 MB, because Vercel refuses requests above 4.5 MB.
 
 ## Before going live
 

@@ -6,6 +6,7 @@ import { useToast } from '@/components/toast';
 import type { parseSmartSearch } from '@/lib/format';
 import type { Listing } from '@/lib/types';
 import { useSaved } from './saved';
+import { useScrollIn } from './scroll-in';
 import { useUser } from './user';
 import { ModalContent, type ModalState } from './modals';
 
@@ -94,6 +95,7 @@ function MainNav({ page }: { page: Page }) {
 /** Top bar, footer, mobile bar and pop-up around every public page. */
 export function Frame({ site, page = 'home', onSmart, children }: FrameProps) {
   const { saved, modal, setModal, toast } = site, user = useUser();
+  useScrollIn();
   const firstName = user?.name.trim().split(/\s+/)[0];
   const home = page === 'home';
   // On the home page these scroll; from any other page they open the home page at that section.

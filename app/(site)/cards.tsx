@@ -3,7 +3,7 @@ import { use, useState, type KeyboardEvent } from 'react';
 import Link from 'next/link';
 import { availability, imageSrc, listingHref, money, perPeriod } from '@/lib/format';
 import type { Listing, ListingPage } from '@/lib/types';
-import { scrollIn } from './scroll-in';
+import { scrollInCard } from './scroll-in';
 import { WhatsappLink } from './whatsapp-link';
 
 export type CardHandlers = {
@@ -19,7 +19,7 @@ export function Card({ p, index, saved, compared, onSave, onCompare, onOpen, onD
     if ((e.key === 'Enter' || e.key === ' ') && !(e.target as Element).closest('button,a')) { e.preventDefault(); onOpen(p); }
   };
   return (
-    <article className="property-card" ref={node => scrollIn(node, 'fade-up', (index % 3) * 100)} tabIndex={0} aria-label={`Open details for ${p.title}`} onClick={() => onOpen(p)} onKeyDown={onKeyDown}>
+    <article className="property-card" ref={node => scrollInCard(node, index)} tabIndex={0} aria-label={`Open details for ${p.title}`} onClick={() => onOpen(p)} onKeyDown={onKeyDown}>
       <div className={`card-photo-wrap ${photo === 'loading' ? 'shimmer' : ''}`}>
         {p.imageUrl && photo !== 'failed' && (
           <img className="card-photo" src={imageSrc(p.imageUrl, 800)} alt={`Illustrative ${p.type} interior in ${p.area}`} loading="lazy" decoding="async"

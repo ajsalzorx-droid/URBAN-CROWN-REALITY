@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, type CSSProperties, type ReactNode } from 'react';
+import { type CSSProperties, type ReactNode } from 'react';
 import Link from 'next/link';
 import { areas, HERO_WIDTH, HOME_SIZE, types } from '@/lib/constants';
 import { photoStyle } from '@/lib/format';
@@ -8,15 +8,6 @@ import type { SitePhotos } from '@/lib/site-photos';
 import type { ListingPage } from '@/lib/types';
 import { Frame, useSite } from './frame';
 import { ListingsSection, useListings } from './listings-section';
-import { scrollIn, type Effect } from './scroll-in';
-
-// What moves in while scrolling: selector, effect, delay between neighbours in ms.
-const motion: [string, Effect, number][] = [
-  ['.section-head', 'fade-up', 0], ['.category-card', 'zoom-in', 100],
-  ['.location-intro', 'fade-right', 0], ['.location-card', 'fade-left', 150],
-  ['.promise-heading', 'fade-right', 0], ['.promise-items article', 'fade-up', 100],
-  ['.cta-content', 'fade-left', 0], ['.newsletter-section>*', 'fade-up', 100],
-];
 
 /** A real link, so search engines can follow it. On this page a normal click filters the list below instead. */
 function JumpLink({ to, jump, className, style, children }: { to: Partial<Search>; jump: (part: Partial<Search>) => void; className: string; style?: CSSProperties; children: ReactNode }) {
@@ -26,9 +17,6 @@ function JumpLink({ to, jump, className, style, children }: { to: Partial<Search
 export function Home({ initialSearch, initialListings, photos }: { initialSearch: Search; initialListings: Promise<ListingPage>; photos: SitePhotos }) {
   const site = useSite(), list = useListings(initialSearch, initialListings, HOME_SIZE);
   const { draft, edit, commitLocation, jump, onEnter } = list, { setModal, toast, listProperty } = site;
-  useEffect(() => {
-    for (const [selector, effect, step] of motion) document.querySelectorAll<HTMLElement>(selector).forEach((node, i) => scrollIn(node, effect, i * step));
-  }, []);
 
   return <Frame site={site} onSmart={list.smartSearch(site)}>
 <main id="home">

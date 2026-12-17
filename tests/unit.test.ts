@@ -1,13 +1,18 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { adminSignIn, adminSignOut } from '../components/admin-auth.ts';
 import { codeRequired } from '../lib/admin-code.ts';
 import { connectionOptions } from '../lib/db.ts';
 import { emptySearch as noSearch, readSearch, searchHref } from '../lib/search.ts';
 import { checkPassword, hashPassword } from '../lib/password.ts';
-import { enquiriesCsv, listingHref, listingId, moveInCost, parseSmartSearch, whatsappUrl } from '../lib/format.ts';
+import { availability, enquiriesCsv, imageSrc, listingHref, listingId, loginHref, moveInCost, parseSmartSearch, whatsappUrl } from '../lib/format.ts';
 import { pageNumbers, paginate, tableHref } from '../lib/pagination.ts';
+import { cached } from '../lib/query-cache.ts';
+import { findArea, pageMeta } from '../lib/seo.ts';
+import { endSession, sessionOpen } from '../lib/sessions.ts';
+import { isOurImage, removeImage, storageReady, uploadImage } from '../lib/storage.ts';
 import type { Enquiry } from '../lib/types.ts';
-import { afterLogin, enquiryFilterSchema, enquirySchema, listingFilterSchema, listingFromForm, pageSchema, searchSchema, statusSchema } from '../lib/validation.ts';
+import { afterLogin, enquiryFilterSchema, enquirySchema, listingFilterSchema, listingFromForm, listingStatusSchema, pageSchema, savedIds, saveSpaceSchema, searchSchema, statusSchema } from '../lib/validation.ts';
 
 const enquiry = { listingId: 1, kind: 'enquiry', name: 'Asha', email: 'asha@example.test', phone: '+971 50 000 0000', message: 'Hello' };
 const form = (over: Record<string, string> = {}) => {
@@ -121,4 +126,109 @@ describe('database address', () => {
     assert.deepEqual(connectionOptions(neon.replace('-pooler', ''), false), { connect_timeout: 10, ssl: 'verify-full' });
   });
   test('the local Docker address needs nothing special', () => assert.deepEqual(connectionOptions('postgres://roomly:p@db:5432/roomly', false), { connect_timeout: 10 }));
+});
+
+/** Runs work with other environment values and another fetch, and puts the old ones back. */
+async function pretend(env: Record<string, string | undefined>, fake: typeof fetch, work: () => unknown) {
+  const before = Object.fromEntries(Object.keys(env).map(k => [k, process.env[k]])), real = globalThis.fetch;
+  const set = (values: Record<string, string | undefined>) => { for (const [k, v] of Object.entries(values)) if (v === undefined) delete process.env[k]; else process.env[k] = v; };
+  set(env); globalThis.fetch = fake;
+  try { await work(); } finally { set(before); globalThis.fetch = real; }
+}
+const noFetch: typeof fetch = async () => { throw new Error('No request expected'); };
+
+describe('login sessions', () => {
+  test('a cookie without a proper session number is refused before the database is asked', async () => {
+    const email = 'a@example.test';
+    await pretend({ DATABASE_URL: undefined }, noFetch, async () => {
+      for (const token of [null, undefined, {}, { email }, { sid: '1', email }, { sid: "' OR 1=1 --", email }, { sid: ['x'], email }, { sid: crypto.randomUUID() }, { sid: crypto.randomUUID(), email: { $ne: '' } }]) assert.equal(await sessionOpen(token), false);
+      for (const id of [undefined, null, 5, "x'; DROP TABLE login_sessions", {}]) await endSession(id);
+    });
+  });
+});
+
+describe('photos', () => {
+  const CLOUDINARY_URL = 'cloudinary://123:hidden-secret@demo', photo = `roomly/listings/${crypto.randomUUID()}`, address = `https://res.cloudinary.com/demo/image/upload/${photo}.webp`;
+  const env = { CLOUDINARY_URL, CLOUDINARY_API: undefined, CLOUDINARY_PHOTOS: undefined };
+  test('only photos from our own Cloudinary folder are accepted', () => pretend(env, noFetch, () => {
+    assert.equal(isOurImage(address), true);
+    for (const bad of ['', address.replace('demo', 'other'), address.replace('https', 'http'), address.replace('.webp', '.svg'), `${address}?x=1`, address.replace('listings', 'listings/..'), 'javascript:alert(1)', `https://evil.example/${address}`]) assert.equal(isOurImage(bad), false, bad);
+  }));
+  test('an upload is signed, and the secret is never sent', async () => {
+    let sent: FormData | undefined, to = '';
+    await pretend(env, async (url, init) => { to = String(url); sent = init?.body as FormData; return new Response('{}'); }, async () => assert.equal(isOurImage(await uploadImage(Buffer.from('x'))), true));
+    assert.equal(to, 'https://api.cloudinary.com/v1_1/demo/image/upload');
+    assert.match(String(sent!.get('signature')), /^[0-9a-f]{40}$/);
+    assert.ok(![...sent!.values()].some(v => String(v).includes('hidden-secret')));
+  });
+  test('a photo of someone else is never deleted, and a failed delete does not stop the work', async () => {
+    await pretend(env, noFetch, async () => { for (const url of [null, undefined, '', 'https://evil.example/x.webp']) await removeImage(url); });
+    const log = console.error; console.error = () => {};
+    try { await pretend(env, async () => new Response('', { status: 500 }), () => removeImage(address)); } finally { console.error = log; }
+  });
+  test('without a complete CLOUDINARY_URL uploads are off', async () => {
+    for (const url of [undefined, '', 'cloudinary://demo', 'cloudinary://123:secret@']) await pretend({ ...env, CLOUDINARY_URL: url }, noFetch, () => { assert.equal(storageReady(), false); assert.equal(isOurImage(address), false); });
+  });
+  test('phones get a smaller photo; other addresses stay as they are', () => {
+    assert.equal(imageSrc(address, 600), address.replace('/upload/', '/upload/c_limit,w_600,q_auto/'));
+    assert.equal(imageSrc('/assets/room.webp', 600), '/assets/room.webp');
+  });
+});
+
+describe('admin login in the browser', () => {
+  const site = 'http://localhost:3040';
+  const answers = (url: string, status = 200): typeof fetch => async address => (String(address).endsWith('/csrf') ? Response.json({ csrfToken: 'token' }) : Response.json({ url }, { status }));
+  const inBrowser = (fake: typeof fetch, work: () => Promise<unknown>) => pretend({}, fake, async () => {
+    Object.assign(globalThis, { location: { href: `${site}/admin/login` } });
+    try { await work(); } finally { Reflect.deleteProperty(globalThis, 'location'); }
+  });
+  const details = { email: 'a@example.test', password: 'p' };
+  test('a right password gets in, and a wrong one returns the reason', async () => {
+    await inBrowser(answers(`${site}/admin`), async () => assert.deepEqual(await adminSignIn(details), { ok: true, error: '' }));
+    await inBrowser(answers(`${site}/admin/login?error=TooManyAttempts`, 401), async () => assert.deepEqual(await adminSignIn(details), { ok: false, error: 'TooManyAttempts' }));
+  });
+  test('the password goes in the body with the CSRF token, never in the address', async () => {
+    const calls: [string, string][] = [];
+    await inBrowser(async (url, init) => { calls.push([String(url), String(init?.body ?? '')]); return answers(`${site}/admin`)(url); }, () => adminSignIn(details));
+    assert.deepEqual(calls.map(c => c[0]), ['/api/auth-admin/csrf', '/api/auth-admin/callback/admin']);
+    assert.match(calls[1][1], /password=p&csrfToken=token/);
+  });
+  test('a logout that the server did not accept is reported', () => inBrowser(answers('', 500), () => assert.rejects(adminSignOut(), /Not logged out/)));
+});
+
+describe('answers kept in memory', () => {
+  test('the same search runs once, and again after the data changed', async () => {
+    let runs = 0; const load = async () => ++runs, key = crypto.randomUUID();
+    assert.deepEqual(await Promise.all([cached('listings', 1, key, load), cached('listings', 1, key, load)]), [1, 1]);
+    assert.equal(await cached('listings', 2, key, load), 2);
+    assert.equal(await cached('enquiries', 2, key, load), 3, 'listings and enquiries are kept apart');
+  });
+  test('a failure is not kept', async () => {
+    const key = crypto.randomUUID();
+    await assert.rejects(cached('listings', 9, key, async () => { throw new Error('database down'); }));
+    assert.equal(await cached('listings', 9, key, async () => 'ok'), 'ok');
+  });
+});
+
+describe('what visitors see', () => {
+  test('a booked space is never shown as ready', () => {
+    assert.equal(availability({ status: 'Available', ready: true }), 'Ready now');
+    assert.equal(availability({ status: 'Available', ready: false }), 'Coming soon');
+    assert.equal(availability({ status: 'Booked', ready: true }), 'Booked');
+  });
+  test('the login link returns to the same property', () => {
+    const next = new URL(loginHref({ id: 7, title: 'Room & Bath' }), 'http://x').searchParams.get('next');
+    assert.equal(next, '/spaces/7-room-bath'); assert.equal(afterLogin.parse(next), next);
+  });
+  test('area names are found in any case, and page titles name the site', () => {
+    assert.equal(findArea('  al KARAMA '), 'Al Karama'); assert.equal(findArea('Mars'), undefined);
+    assert.deepEqual(pageMeta('Rooms', 'd', '/spaces').title, { absolute: 'Rooms | ROOMLY' });
+  });
+  test('wishlist and status values from the browser are checked', () => {
+    assert.ok(saveSpaceSchema.safeParse({ id: 1, on: true }).success);
+    for (const bad of [{ id: '1', on: true }, { id: 1, on: 'yes' }, { id: -1, on: true }, { id: 1.5, on: false }, null]) assert.equal(saveSpaceSchema.safeParse(bad).success, false);
+    assert.equal(savedIds.safeParse(Array(201).fill(1)).success, false);
+    assert.equal(listingStatusSchema.safeParse({ id: 1, status: 'Booked' }).success, true);
+    assert.equal(listingStatusSchema.safeParse({ id: 1, status: 'Sold' }).success, false);
+  });
 });

@@ -145,3 +145,7 @@ main{overflow-x:clip}
 .my-status.contacted{background:#e8f2e5;color:#40663a}
 .my-status.viewing-arranged{background:#eaf0fa;color:#3f5b88}
 .my-status.cancelled{background:#f8e9e6;color:#9a4434}
+
+/* Small text buttons: a larger area to tap, without changing how they look */
+.host-link,.search-hint button{position:relative}
+.host-link::after,.search-hint button::after{content:'';position:absolute;inset:-10px -6px}
